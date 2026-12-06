@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "description": "Generic Cadence library CDF parameter display filters. Vendor PDKs can be added in ~/.virtuoso-agent/cdf_filters.json.",
+  "fallback": "all",
+  "libraries": {
+    "analogLib": {
+      "*": [
+        "w",
+        "l",
+        "m",
+        "nf",
+        "r",
+        "c",
+        "ind",
+        "vdc",
+        "vac",
+        "v1",
+        "v2",
+        "td",
+        "tr",
+        "tf",
+        "pw",
+        "per",
+        "freq",
+        "ampl",
+        "dc",
+        "model",
+        "tc1",
+        "tc2"
+      ],
+      "nmos4": ["model", "w", "l", "m", "nf", "ad", "as", "pd", "ps"],
+      "pmos4": ["model", "w", "l", "m", "nf", "ad", "as", "pd", "ps"],
+      "res": ["r", "tc1", "tc2", "m", "model"],
+      "cap": ["c", "ic", "m", "model"],
+      "ind": ["l", "ic", "m", "model"],
+      "vdc": ["vdc", "vac", "acm", "acp"],
+      "idc": ["idc", "iac"]
+    },
+    "basic": {
+      "*": ["netName", "pinName", "direction"]
+    }
+  }
+}

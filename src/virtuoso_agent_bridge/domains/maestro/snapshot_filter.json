@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "description": "Default Maestro setupDB and active.state snapshot noise-reduction filter.",
+  "drop_analyses_fields": ["fields", "rawFields"],
+  "drop_test_keys": ["appEnv", "modelFiles_raw", "stimulus_raw"],
+  "max_vars_per_scope": 200,
+  "max_outputs": 300,
+  "max_corners": 128,
+  "redact_keys": ["password", "token", "secret"]
+}

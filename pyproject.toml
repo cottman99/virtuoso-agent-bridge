@@ -1,0 +1,57 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "virtuoso-agent-bridge"
+version = "0.6.0a1"
+description = "Unofficial local-first agent bridge for Cadence Virtuoso (Protocol v2)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Virtuoso Agent Bridge contributors" }]
+keywords = ["cadence", "virtuoso", "skill", "eda", "automation", "ic"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+  "eda-bridge-runtime>=0.5.0a6,<0.7",
+]
+
+[project.urls]
+Homepage = "https://github.com/cottman99/virtuoso-agent-bridge"
+Repository = "https://github.com/cottman99/virtuoso-agent-bridge"
+Issues = "https://github.com/cottman99/virtuoso-agent-bridge/issues"
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10", "ruff>=0.12,<1"]
+dev = ["pytest>=8,<10", "ruff>=0.12,<1"]
+
+[project.scripts]
+virtuoso-agent = "virtuoso_agent_bridge.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/virtuoso_agent_bridge"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/virtuoso_agent_bridge/skill_assets/*.py" = ["UP"]
+"src/virtuoso_agent_bridge/transport/unix_socket.py" = ["UP"]
