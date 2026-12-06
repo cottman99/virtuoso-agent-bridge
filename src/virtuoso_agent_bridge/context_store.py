@@ -392,9 +392,15 @@ def check_context_staleness(record: Mapping[str, Any]) -> dict[str, Any]:
                 cur_ns = target.stat().st_mtime_ns
             except OSError:
                 continue
+            # SKILL fileTimeModified() only has 1-second resolution (recorded as sec * 1e9).
+            # Avoid false stale positives when OS filesystems carry sub-second nanoseconds.
+            if recorded_ns % 1_000_000_000 == 0:
+                is_stale = (cur_ns // 1_000_000_000) != (recorded_ns // 1_000_000_000)
+            else:
+                is_stale = cur_ns != recorded_ns
             return {
-                "stale": cur_ns != recorded_ns,
-                "reason": "mtime_changed" if cur_ns != recorded_ns else None,
+                "stale": is_stale,
+                "reason": "mtime_changed" if is_stale else None,
                 "recorded_mtime_ns": recorded_ns,
                 "current_mtime_ns": cur_ns,
                 "checked_path": str(target),

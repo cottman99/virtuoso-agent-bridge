@@ -14,7 +14,11 @@ from eda_bridge_runtime.runtime import Runtime
 from virtuoso_agent_bridge.addon_installer import addon_status, install_addon, uninstall_addon
 from virtuoso_agent_bridge.cli import main as cli_main
 from virtuoso_agent_bridge.clipboard import build_copy_html, format_copy_link
-from virtuoso_agent_bridge.context_store import build_virtuoso_context_ref, persist_context_ref
+from virtuoso_agent_bridge.context_store import (
+    build_virtuoso_context_ref,
+    check_context_staleness,
+    persist_context_ref,
+)
 from virtuoso_agent_bridge.docs_backend import VirtuosoDocsBackend
 from virtuoso_agent_bridge.host.x11_dialogs import dismiss_non_destructive_dialog
 from virtuoso_agent_bridge.runtime_server import VirtuosoAdapter
@@ -236,3 +240,16 @@ def test_stale_context_and_ambiguous_session_rejection(tmp_path: Path) -> None:
     )
     assert ambig_err.ok is False
     assert ambig_err.error["code"] == "ambiguous_session"
+
+    # SKILL fileTimeModified() records 1s timestamps (sec * 1e9); sub-second ns is not stale.
+    cur_sec = oa_file.stat().st_mtime_ns // 1_000_000_000
+    sec_ref = build_virtuoso_context_ref(
+        design_or_cellview="demoLib:amp:schematic",
+        workspace_or_project=str(oa_file),
+        revision={
+            "kind": "db_modified",
+            "modified": False,
+            "stat_mtime_ns": cur_sec * 1_000_000_000,
+        },
+    )
+    assert check_context_staleness(sec_ref)["stale"] is False
