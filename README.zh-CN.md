@@ -10,8 +10,8 @@
 
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> ·
-  <a href="https://pypi.org/project/virtuoso-agent-bridge/"><img alt="PyPI" src="https://img.shields.io/pypi/v/virtuoso-agent-bridge"></a>
-  <a href="https://pypi.org/project/virtuoso-agent-bridge/"><img alt="Python" src="https://img.shields.io/pypi/pyversions/virtuoso-agent-bridge"></a>
+  <a href="https://github.com/cottman99/virtuoso-agent-bridge/releases/tag/v0.6.0a1"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/cottman99/virtuoso-agent-bridge?include_prereleases&label=release"></a>
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
   <a href="https://github.com/cottman99/virtuoso-agent-bridge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/cottman99/virtuoso-agent-bridge/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/cottman99/virtuoso-agent-bridge"></a>
 </p>
@@ -83,15 +83,15 @@ flowchart LR
 
 ### 方案 A — 远程 Linux Cadence 服务器 + 本地笔记本 AI 客户端（推荐 SSH 模式）
 
-1. **在远程 Linux Cadence 服务器上**：安装 `virtuoso-agent-bridge` 并一键部署 SKILL 插件（`~/.virtuoso-agent/addon/`、`~/.cdsinit` 受管块与 `~/cdsLibMgr.il`）：
+1. **在远程 Linux Cadence 服务器上**：从 [GitHub Release wheel](https://github.com/cottman99/virtuoso-agent-bridge/releases/tag/v0.6.0a1) 安装 `virtuoso-agent-bridge`（会自动从 PyPI 解析安装 `eda-bridge-runtime>=0.6.0a1,<0.7`），并一键部署 SKILL 插件（`~/.virtuoso-agent/addon/`、`~/.cdsinit` 受管块与 `~/cdsLibMgr.il`）：
 
 ```console
-pipx install --include-deps "virtuoso-agent-bridge==0.6.0a1"
+pipx install --include-deps "https://github.com/cottman99/virtuoso-agent-bridge/releases/download/v0.6.0a1/virtuoso_agent_bridge-0.6.0a1-py3-none-any.whl"
 virtuoso-agent setup --with-libmgr
 virtuoso-agent doctor --pretty
 ```
 
-*（如果工程工作目录自带本地 `./.cdsinit` 会屏蔽 `~/.cdsinit`，可在站点或工程 `.cdsinit` 末尾按 `!boundp('VAB_AddonDir)` 条件加载 `~/.virtuoso-agent/addon/vab_init.il`。）*
+*（说明：`v0.6.0a1` 在首次 PyPI Trusted Publishing 生效前通过 GitHub Releases 分发，附带 [`SHA256SUMS`](https://github.com/cottman99/virtuoso-agent-bridge/releases/download/v0.6.0a1/SHA256SUMS) 校验；其依赖 `eda-bridge-runtime==0.6.0a1` 已发布于 PyPI。若工程工作目录自带本地 `./.cdsinit` 屏蔽了 `~/.cdsinit`，可在站点或工程 `.cdsinit` 末尾按 `!boundp('VAB_AddonDir)` 条件加载 `~/.virtuoso-agent/addon/vab_init.il`。）*
 
 2. **在本地 Windows / macOS / Linux 笔记本上**：安装 `eda-bridge-runtime==0.6.0a1`，一条命令经免密 SSH 注册连接：
 
@@ -110,7 +110,7 @@ eda-runtime doctor --probe
 ### 方案 B — 单台 Linux 工作站（AI 客户端与 Virtuoso 同机）
 
 ```console
-pipx install --include-deps "virtuoso-agent-bridge==0.6.0a1"
+pipx install --include-deps "https://github.com/cottman99/virtuoso-agent-bridge/releases/download/v0.6.0a1/virtuoso_agent_bridge-0.6.0a1-py3-none-any.whl"
 virtuoso-agent setup --with-libmgr
 eda-runtime connect --local
 eda-runtime doctor --probe
@@ -203,6 +203,6 @@ Virtuoso Agent Bridge 完整实现 **Protocol v2** 全部 13 个规范操作，�
 
 - **[EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime)**（`v0.6.0a1`）— 统一 Protocol v2 MCP 服务端、`openai/mentions`、实时 MCP Resources、SSH Worker Kernel 自动部署、自愈监护版 DeepSeek Harness 插件与 `/ui` 控制台
 - **[Virtuoso Agent Bridge](https://github.com/cottman99/virtuoso-agent-bridge)**（`v0.6.0a1`）— Cadence Virtuoso、Maestro、ViVA、Library Manager 与 Spectre 桥接（本仓库）
-- **[ADS Agent Bridge](https://github.com/cottman99/ads-agent-bridge)** — Keysight ADS DE、DDS 与 Momentum EM 桥接
-- **[AnsysEM Agent Bridge](https://github.com/cottman99/ansysem-agent-bridge)** — Ansys AEDT（3D HFSS、HFSS 3D Layout、PyAEDT 与 PyEDB）桥接
+- **[ADS Agent Bridge](https://github.com/cottman99/ads-agent-bridge)**（`v0.6.0a1`）— Keysight ADS DE、DDS 与 Momentum EM 桥接
+- **[AnsysEM Agent Bridge](https://github.com/cottman99/ansysem-agent-bridge)**（`v0.6.0a1`）— Ansys AEDT（3D HFSS、HFSS 3D Layout、PyAEDT 与 PyEDB）桥接
 - **文档与治理**：[更新日志](CHANGELOG.md) · [第三方声明](THIRD_PARTY_NOTICES.md) · [安全策略](SECURITY.md) · [贡献指南](CONTRIBUTING.md)

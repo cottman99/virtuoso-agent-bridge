@@ -10,8 +10,8 @@
 
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="https://pypi.org/project/virtuoso-agent-bridge/"><img alt="PyPI" src="https://img.shields.io/pypi/v/virtuoso-agent-bridge"></a>
-  <a href="https://pypi.org/project/virtuoso-agent-bridge/"><img alt="Python" src="https://img.shields.io/pypi/pyversions/virtuoso-agent-bridge"></a>
+  <a href="https://github.com/cottman99/virtuoso-agent-bridge/releases/tag/v0.6.0a1"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/cottman99/virtuoso-agent-bridge?include_prereleases&label=release"></a>
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
   <a href="https://github.com/cottman99/virtuoso-agent-bridge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/cottman99/virtuoso-agent-bridge/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/cottman99/virtuoso-agent-bridge"></a>
 </p>
@@ -83,15 +83,15 @@ Prerequisites: licensed **Cadence Virtuoso** (**IC25.1** or **IC6.1.8**) on Linu
 
 ### Option A — Remote Linux Cadence Server + Laptop AI Client (Recommended SSH Flow)
 
-1. **On the Linux Cadence server**: install `virtuoso-agent-bridge` and wire the SKILL addon (`~/.virtuoso-agent/addon/`, managed `~/.cdsinit` block, and `~/cdsLibMgr.il`):
+1. **On the Linux Cadence server**: install `virtuoso-agent-bridge` from the verified [GitHub Release wheel](https://github.com/cottman99/virtuoso-agent-bridge/releases/tag/v0.6.0a1) (which resolves `eda-bridge-runtime>=0.6.0a1,<0.7` automatically from PyPI) and wire the SKILL addon (`~/.virtuoso-agent/addon/`, managed `~/.cdsinit` block, and `~/cdsLibMgr.il`):
 
 ```console
-pipx install --include-deps "virtuoso-agent-bridge==0.6.0a1"
+pipx install --include-deps "https://github.com/cottman99/virtuoso-agent-bridge/releases/download/v0.6.0a1/virtuoso_agent_bridge-0.6.0a1-py3-none-any.whl"
 virtuoso-agent setup --with-libmgr
 virtuoso-agent doctor --pretty
 ```
 
-*(If a project workspace contains its own local `./.cdsinit`, include or load `~/.virtuoso-agent/addon/vab_init.il` once from your site or workspace `.cdsinit`.)*
+*(Note: `v0.6.0a1` is distributed via GitHub Releases with [`SHA256SUMS`](https://github.com/cottman99/virtuoso-agent-bridge/releases/download/v0.6.0a1/SHA256SUMS) until initial PyPI Trusted Publishing is enabled; `eda-bridge-runtime==0.6.0a1` is already published on PyPI. If a project workspace contains its own local `./.cdsinit`, include or load `~/.virtuoso-agent/addon/vab_init.il` once from your site or workspace `.cdsinit`.)*
 
 2. **On your Windows, macOS, or Linux laptop**: install `eda-bridge-runtime==0.6.0a1` and connect over passwordless SSH:
 
@@ -110,7 +110,7 @@ Expected green check from `eda-runtime doctor --probe`:
 ### Option B — Single Linux Workstation (AI Client + Virtuoso on One Machine)
 
 ```console
-pipx install --include-deps "virtuoso-agent-bridge==0.6.0a1"
+pipx install --include-deps "https://github.com/cottman99/virtuoso-agent-bridge/releases/download/v0.6.0a1/virtuoso_agent_bridge-0.6.0a1-py3-none-any.whl"
 virtuoso-agent setup --with-libmgr
 eda-runtime connect --local
 eda-runtime doctor --probe
@@ -203,6 +203,6 @@ Virtuoso Agent Bridge implements all 13 canonical **Protocol v2** operations beh
 
 - **[EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime)** (`v0.6.0a1`) — Unified Protocol v2 MCP server, `openai/mentions`, live MCP Resources, SSH Worker Kernel provisioner, self-healing DeepSeek Harness plugin, and `/ui` console
 - **[Virtuoso Agent Bridge](https://github.com/cottman99/virtuoso-agent-bridge)** (`v0.6.0a1`) — Cadence Virtuoso, Maestro, ViVA, Library Manager & Spectre bridge *(this repo)*
-- **[ADS Agent Bridge](https://github.com/cottman99/ads-agent-bridge)** — Keysight ADS DE, DDS & Momentum EM bridge
-- **[AnsysEM Agent Bridge](https://github.com/cottman99/ansysem-agent-bridge)** — Ansys AEDT (3D HFSS, HFSS 3D Layout, PyAEDT & PyEDB) bridge
+- **[ADS Agent Bridge](https://github.com/cottman99/ads-agent-bridge)** (`v0.6.0a1`) — Keysight ADS DE, DDS & Momentum EM bridge
+- **[AnsysEM Agent Bridge](https://github.com/cottman99/ansysem-agent-bridge)** (`v0.6.0a1`) — Ansys AEDT (3D HFSS, HFSS 3D Layout, PyAEDT & PyEDB) bridge
 - **History & Policies**: [Changelog](CHANGELOG.md) · [Third-Party Notices](THIRD_PARTY_NOTICES.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
