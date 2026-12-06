@@ -62,8 +62,14 @@ def test_virtuoso_copy_for_ai_il_contains_verified_apis_and_balanced_syntax() ->
         "drain",
         "renameFile",
         "eda.context-ref/v1",
+        "hiInsertMenuItem",
+        "hiGetMenuItems",
+        "schMultiple",
+        "schNone",
+        "symMultiple",
     ):
         assert required_symbol in text, f"Missing verified SKILL API/schema: {required_symbol}"
+    assert "hiAddMenuItem" not in text, "hiAddMenuItem does not exist in Cadence SKILL!"
 
 
 def test_virtuoso_agent_daemon_py_parses_cleanly() -> None:

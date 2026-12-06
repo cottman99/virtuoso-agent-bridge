@@ -1182,7 +1182,10 @@ procedure(VAB_BuildMenu(menuSym @optional (copyText "Copy for AI"))
 
 procedure(VAB_MenuHasItem(menu targetSym)
   let((items found)
-    items = car(errset(menu->_menuItemList nil))
+    items = if(isCallable('hiIsMenu) && hiIsMenu(menu) && isCallable('hiGetMenuItems)
+      car(errset(hiGetMenuItems(menu) nil))
+      car(errset(menu->_menuItemList nil))
+    )
     found = nil
     when(listp(items)
       foreach(it items
@@ -1198,58 +1201,49 @@ procedure(VAB_MenuHasItem(menu targetSym)
   )
 )
 
+procedure(VAB_AppendPopupItem(menu itemName itemText callbackStr)
+  when(isCallable('hiIsMenu) && hiIsMenu(menu) && !VAB_MenuHasItem(menu itemName)
+    let((items idx item)
+      items = car(errset(hiGetMenuItems(menu) nil))
+      idx = if(listp(items) length(items) 0)
+      item = hiCreateMenuItem(
+        ?name itemName
+        ?itemText itemText
+        ?callback callbackStr
+      )
+      car(errset(hiInsertMenuItem(menu item idx) nil))
+    )
+  )
+)
+
 procedure(VAB_InjectSchPopupsPostInstall(args)
-  ; Deduplicate by hiMenu handle across all 18 Schematic/Symbol popup categories
+  ; Deduplicate by hiMenu handle across all 18 R1-verified Schematic/Symbol popup categories
   ; so _mapCallback on shared menus stays intact while adding Copy for AI once.
-  let((cats seen menu isReadOnly editCount viewCount)
+  let((cats seen menu editCount viewCount)
     cats = '(
-      "design" "instance" "net" "wire" "label" "pin" "note" "sheet" "border"
-      "background" "symbol" "symbolPin" "symbolLabel" "symbolShape"
-      "symbolOrigin" "other" "solder" "flightline"
+      "instance" "wire" "schPin" "instPin" "label" "marker"
+      "schNone" "schMultiple" "schStandard"
+      "shapes" "symPin" "symNone" "symMultiple" "symStandard"
+      "indexPin" "indexInstPin" "indexSheet" "border"
     )
     seen = makeTable("vabSchPopupSeen" nil)
     editCount = 0
     viewCount = 0
-    isReadOnly = let((win cv)
-      win = when(listp(args) args->window)
-      cv = when(win car(errset(geGetWindowCellView(win) nil)))
-      when(cv cv~>mode == "r")
-    )
     foreach(cat cats
-      when(!isReadOnly && isCallable('schGetPopUpMenu)
+      when(isCallable('schGetPopUpMenu)
         menu = car(errset(schGetPopUpMenu(cat) nil))
-        when(menu && !seen[menu]
+        when(isCallable('hiIsMenu) && hiIsMenu(menu) && !seen[menu]
           seen[menu] = t
-          unless(VAB_MenuHasItem(menu 'VAB_CtxCopyForAI)
-            errset(
-              hiAddMenuItem(menu
-                hiCreateMenuItem(
-                  ?name 'VAB_CtxCopyForAI
-                  ?itemText "Copy for AI"
-                  ?callback "VAB_CopyForAI()"
-                )
-              )
-              nil
-            )
+          when(VAB_AppendPopupItem(menu 'VAB_CtxCopyForAI "Copy for AI" "VAB_CopyForAI()")
             editCount = editCount + 1
           )
         )
       )
       when(isCallable('schGetViewPopUpMenu)
         menu = car(errset(schGetViewPopUpMenu(cat) nil))
-        when(menu && !seen[menu]
+        when(isCallable('hiIsMenu) && hiIsMenu(menu) && !seen[menu]
           seen[menu] = t
-          unless(VAB_MenuHasItem(menu 'VAB_CtxCopyForAIView)
-            errset(
-              hiAddMenuItem(menu
-                hiCreateMenuItem(
-                  ?name 'VAB_CtxCopyForAIView
-                  ?itemText "Copy for AI"
-                  ?callback "VAB_CopyForAI()"
-                )
-              )
-              nil
-            )
+          when(VAB_AppendPopupItem(menu 'VAB_CtxCopyForAIView "Copy for AI" "VAB_CopyForAI()")
             viewCount = viewCount + 1
           )
         )
@@ -1261,14 +1255,15 @@ procedure(VAB_InjectSchPopupsPostInstall(args)
 
 procedure(VAB_InstallMenuBuilder()
   ; Official Menu Builder for Layout ("maskLayout" ONLY -> prevents XL/EXL duplicate)
-  ; and Navigator-only entries for Schematic (and SchematicSymbol when Menu Builder supports it).
+  ; and Navigator-only entries for Schematic & SchematicSymbol.
   when(!VAB_MenuBuilderInstalled && isCallable('mbRegisterAction) && isCallable('mbSetContextData)
     errset(mbRegisterAction("maskLayout" "vabCopyForAI" "Copy for AI" "VAB_MbCopySelectionCB()" "t") nil)
     errset(mbSetContextData("maskLayout" "vabCopyForAI" "Any" "Navigator Canvas" "Common") nil)
-    errset(mbRegisterAction("schematic" "vabCopyForAISchNav" "Copy for AI" "VAB_MbCopyNavCB()" "t") nil)
-    errset(mbSetContextData("schematic" "vabCopyForAISchNav" "Any" "Navigator" "Common") nil)
-    when(deGetAppInfo("schematicSymbol") && isCallable('mbGetRegisteredViewTypes) &&
-         member("schematicSymbol" car(errset(mbGetRegisteredViewTypes() nil)))
+    when(deViewTypeIsRegistered("schematic")
+      errset(mbRegisterAction("schematic" "vabCopyForAISchNav" "Copy for AI" "VAB_MbCopyNavCB()" "t") nil)
+      errset(mbSetContextData("schematic" "vabCopyForAISchNav" "Any" "Navigator" "Common") nil)
+    )
+    when(deViewTypeIsRegistered("schematicSymbol")
       errset(mbRegisterAction("schematicSymbol" "vabCopyForAISymNav" "Copy for AI" "VAB_MbCopyNavCB()" "t") nil)
       errset(mbSetContextData("schematicSymbol" "vabCopyForAISymNav" "Any" "Navigator" "Common") nil)
     )
