@@ -113,7 +113,7 @@ def update_instance_params(
     for k, v in updates.items():
         if isinstance(v, bool):
             val_lit = "t" if v else "nil"
-        elif isinstance(v, (int, float)):
+        elif isinstance(v, int | float):
             val_lit = repr(v)
         else:
             val_lit = q(str(v))

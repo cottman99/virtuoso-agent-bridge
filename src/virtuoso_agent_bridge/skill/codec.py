@@ -262,7 +262,7 @@ def parse_skill_float(value: Any) -> float | None:
     """Convert a SKILL numeric atom string into ``float | None``."""
     if value is None or isinstance(value, bool):
         return None
-    if isinstance(value, (int, float)):
+    if isinstance(value, int | float):
         return float(value)
     try:
         return float(str(value).strip())

@@ -1,0 +1,18 @@
+# Changelog
+
+## 0.6.0a1 - 2026-12-06
+
+Initial public pre-release of **Virtuoso Agent Bridge** implementing **EDA Bridge Runtime Protocol v2** (`eda-bridge.protocol/v2`) for **Cadence Virtuoso IC25.1 & IC6.1.8**.
+
+### Highlights
+- **Pure-stdlib Protocol v2 Server & Standalone Python 3.9+ UDS Sidecar**: Zero third-party runtime dependencies; `virtuoso-agent addon install` vendors pure-stdlib `vab_unix_socket.py` and `vab_clipboard.py` into `~/.virtuoso-agent/addon/` so `/usr/bin/python3 -I` runs cleanly with `LD_LIBRARY_PATH` / `LD_PRELOAD` stripped, serving a `0o600` Unix Domain Socket protected by Linux `SO_PEERCRED` UID checks and per-session auth tokens.
+- **Empirically Verified Non-Destructive UI Integration (`skill_assets/`)**:
+  - **Schematic & Symbol (Edit + Read-Only)**: `deRegUserTriggers` (`postInstallTrigger`) + `schGetPopUpMenu` / `schGetViewPopUpMenu` deduplicated across all 18 edit + 10 read-only popup handles via `hiInsertMenuItem` (preserving 100% of native `_mapCallback` handlers), plus official Menu Builder Navigator entries and `Ctrl+Shift+C` BindKeys.
+  - **Layout L / XL / EXL (Edit + Read-Only)**: Single official Menu Builder registration on `"maskLayout"` (`"Navigator Canvas"`), inherited cleanly by XL/EXL with zero duplicate items.
+  - **Library Manager**: Official `cdsLibMgr.il` (`vabEdaAgentMenu` on `menuBar` + `"LCVltcv"` flat right-click popups calling `VabLibMgrCopyCB`).
+  - **ADE Explorer / Assembler (Maestro)**: Anti-overwrite hooks on `axlGetDataViewHistoryUserMenu` and IC25.1 `axlGetCustomOutputResultMenu` (`chain` / `preserve` / `override` / `off`), `maeGetResultsViewSelectedCellsDetails`, and honest Setup DB context capture.
+  - **ViVA & CIW**: `awvInitWindowFunctionAdd` + `awvGetHiWindow`, deferred `VAB_EnsureCIWMenu()`, and async dual-format X11 clipboard (`UTF8_STRING` + `text/html`).
+- **13 Protocol v2 Operations & Honest Rollback**:
+  - **Fast Lane (9 ops, zero CIW round-trip)**: `bridge.info`, `context.list`, `context.get` (1s/ns mtime staleness accuracy), `docs.status`, `docs.query`, `docs.get`, `docs.symbol` (local Cadence SKILL Finder SQLite FTS5 + HTML manual extraction), `job.status`, `job.cancel`.
+  - **Exec Lane (4 ops, session-pinned `(pid, sock)`)**: Read-only `eda.inspect`, in-memory `eda.live_patch` (never auto-`dbSave`), honest 3-way `eda.rollback` (`delete_branch` / modal-free `dbReopen("r")` `revert_unsaved` / `manual_undo`), and detached `eda.copy_solve` (`background` / bounded isolated copies for Spectre & OCEAN with `os.killpg` cancellation).
+- **Domain Readers & Spectre Runner**: Pure-stdlib domain modules for Schematic (CDF filtering & netlist), Layout (streamout/XStream), Symbol, Library, Maestro (SDB/runs/waveforms), and Spectre PSF/log parsing.

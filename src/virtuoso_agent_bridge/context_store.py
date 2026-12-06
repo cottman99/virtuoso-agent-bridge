@@ -268,7 +268,7 @@ def validate_context_ref(payload: Mapping[str, Any]) -> dict[str, Any]:
     if bbox_uu is not None and (
         not isinstance(bbox_uu, list)
         or len(bbox_uu) != 4
-        or any(not isinstance(v, (int, float)) or isinstance(v, bool) for v in bbox_uu)
+        or any(not isinstance(v, int | float) or isinstance(v, bool) for v in bbox_uu)
     ):
         raise ValueError("bbox_uu must be null or a 4-number list")
 

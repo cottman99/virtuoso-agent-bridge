@@ -23,13 +23,14 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
 ]
 dependencies = [
-  "eda-bridge-runtime>=0.5.0a6,<0.7",
+  "eda-bridge-runtime>=0.6.0a1,<0.7",
 ]
 
 [project.urls]
 Homepage = "https://github.com/cottman99/virtuoso-agent-bridge"
 Repository = "https://github.com/cottman99/virtuoso-agent-bridge"
 Issues = "https://github.com/cottman99/virtuoso-agent-bridge/issues"
+Changelog = "https://github.com/cottman99/virtuoso-agent-bridge/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 test = ["pytest>=8,<10", "ruff>=0.12,<1"]
