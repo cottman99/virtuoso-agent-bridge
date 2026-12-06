@@ -79,6 +79,6 @@ def test_python39_compatible_sidecar_and_transport_syntax() -> None:
                 and node.func.id == "isinstance"
                 and len(node.args) >= 2
             ):
-                assert not isinstance(
-                    node.args[1], ast.BinOp
-                ), f"{path} uses runtime | union in isinstance"
+                assert not isinstance(node.args[1], ast.BinOp), (
+                    f"{path} uses runtime | union in isinstance"
+                )
