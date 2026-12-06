@@ -90,5 +90,7 @@ def test_r1_skill_menu_bindkey_ipc_and_guard_patterns() -> None:
     assert "procedure(VabLibMgrCopyCB(menuName lib cell view file cat)" in il_text
 
     lm_text = cds_lib_mgr_il_path().read_text(encoding="utf-8")
-    assert 'lmgrAddMenuItems("popup" "LCVltcv"' in lm_text
+    assert 'lmgrCreateMenu(\n  "vabEdaAgentMenu"' in lm_text
+    assert 'lmgrAddMenuItems("vabEdaAgentMenu" "LCVltcv"' in lm_text
+    assert 'lmgrAddMenuItems("menuBar" "" \'("vabEdaAgentMenu"))' in lm_text
     assert '"VabLibMgrCopyCB"' in lm_text
