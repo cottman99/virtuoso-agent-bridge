@@ -22,6 +22,8 @@ from .skill_assets import ASSETS_DIR
 BEGIN_MARKER = "; >>> virtuoso-agent-bridge begin >>>"
 END_MARKER = "; <<< virtuoso-agent-bridge end <<<"
 
+_PKG_DIR = Path(__file__).resolve().parent
+
 ADDON_ASSET_FILES: tuple[str, ...] = (
     "virtuoso_copy_for_ai.il",
     "vab_init.il",
@@ -30,6 +32,17 @@ ADDON_ASSET_FILES: tuple[str, ...] = (
     "cdsLibMgr.il",
     "virtuoso_agent_daemon.py",
     "uds_sidecar.py",
+)
+
+# Pure-stdlib runtime modules vendored alongside the daemon so system /usr/bin/python3
+# (Python 3.9+ with zero third-party packages) runs `~/.virtuoso-agent/addon/` standalone.
+ADDON_SUPPORT_MODULES: tuple[tuple[Path, str], ...] = (
+    (_PKG_DIR / "transport" / "unix_socket.py", "vab_unix_socket.py"),
+    (_PKG_DIR / "clipboard.py", "vab_clipboard.py"),
+)
+
+ALL_ADDON_FILES: tuple[str, ...] = ADDON_ASSET_FILES + tuple(
+    dst_name for _, dst_name in ADDON_SUPPORT_MODULES
 )
 
 # Historical filenames that previous pre-release builds may have left in addon dir.
@@ -157,7 +170,7 @@ def install_addon(
         return {
             "dry_run": True,
             "addon_dir": str(dest_addon),
-            "files": list(ADDON_ASSET_FILES),
+            "files": list(ALL_ADDON_FILES),
             "cdsinit_path": str(eff_cdsinit) if update_cdsinit else None,
             "libmgr_path": str(eff_libmgr) if with_libmgr else None,
         }
@@ -175,7 +188,7 @@ def install_addon(
             old_manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
             if isinstance(old_manifest, dict):
                 for fname in old_manifest.get("files", []):
-                    if fname not in ADDON_ASSET_FILES:
+                    if fname not in ALL_ADDON_FILES:
                         old_files.add(str(fname))
     for old_name in sorted(old_files):
         old_target = dest_addon / old_name
@@ -193,6 +206,16 @@ def install_addon(
             with suppress(OSError):
                 os.chmod(dst, 0o755)
         copied.append(rel)
+
+    for src_mod, dst_name in ADDON_SUPPORT_MODULES:
+        if not src_mod.is_file():
+            raise FileNotFoundError(f"Bundled addon support module missing: {src_mod}")
+        dst = dest_addon / dst_name
+        shutil.copy2(src_mod, dst)
+        if os.name != "nt":
+            with suppress(OSError):
+                os.chmod(dst, 0o755)
+        copied.append(dst_name)
 
     manifest = {
         "schema": "virtuoso-agent-bridge.addon-manifest/v1",
@@ -292,8 +315,8 @@ def addon_status(
     eff_cdsinit = cdsinit_path or default_cdsinit_path()
     eff_libmgr = libmgr_path or default_libmgr_il_path()
 
-    present = [name for name in ADDON_ASSET_FILES if (dest_addon / name).is_file()]
-    missing = [name for name in ADDON_ASSET_FILES if name not in present]
+    present = [name for name in ALL_ADDON_FILES if (dest_addon / name).is_file()]
+    missing = [name for name in ALL_ADDON_FILES if name not in present]
 
     cdsinit_hooked = False
     if eff_cdsinit.is_file():

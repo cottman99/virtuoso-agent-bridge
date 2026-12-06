@@ -15,8 +15,23 @@ from collections.abc import Sequence
 from contextlib import suppress
 from typing import Any
 
-from .config import load_config
-from .context_store import format_copy_link
+if __package__:
+    from .config import load_config
+    from .context_store import format_copy_link
+else:  # Standalone execution via ``python3 vab_clipboard.py --serve-json``
+
+    def load_config() -> dict[str, Any]:
+        return {"copy_html": True}
+
+    def format_copy_link(
+        context_id: str,
+        label: str,
+        *,
+        fmt: str | None = None,
+    ) -> str:
+        _ = fmt
+        return f"[{label}](eda://c/{context_id})"
+
 
 __all__ = [
     "build_copy_html",

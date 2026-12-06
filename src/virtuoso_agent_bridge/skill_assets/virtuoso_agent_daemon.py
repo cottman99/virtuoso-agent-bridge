@@ -24,6 +24,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+_HERE = Path(__file__).resolve().parent
 _SRC_ROOT = Path(__file__).resolve().parents[2]
 try:
     from virtuoso_agent_bridge.transport.unix_socket import (
@@ -35,16 +36,28 @@ try:
         unregister_session,
     )
 except ImportError:
-    if str(_SRC_ROOT) not in sys.path:
-        sys.path.insert(0, str(_SRC_ROOT))
-    from virtuoso_agent_bridge.transport.unix_socket import (
-        BridgeTimeoutError,
-        SkillEvaluationError,
-        SkillSocketServer,
-        is_pid_alive,
-        register_session,
-        unregister_session,
-    )
+    if (_HERE / "vab_unix_socket.py").is_file():
+        if str(_HERE) not in sys.path:
+            sys.path.insert(0, str(_HERE))
+        from vab_unix_socket import (  # type: ignore[import-not-found]
+            BridgeTimeoutError,
+            SkillEvaluationError,
+            SkillSocketServer,
+            is_pid_alive,
+            register_session,
+            unregister_session,
+        )
+    else:
+        if str(_SRC_ROOT) not in sys.path:
+            sys.path.insert(0, str(_SRC_ROOT))
+        from virtuoso_agent_bridge.transport.unix_socket import (
+            BridgeTimeoutError,
+            SkillEvaluationError,
+            SkillSocketServer,
+            is_pid_alive,
+            register_session,
+            unregister_session,
+        )
 
 try:
     import fcntl as _fcntl
@@ -124,8 +137,13 @@ class VirtuosoPipeBridge:
             ensure_ascii=False,
         )
         with suppress(OSError):
+            standalone_clip = _HERE / "vab_clipboard.py"
+            if standalone_clip.is_file():
+                clip_cmd = [sys.executable, str(standalone_clip), "--serve-json"]
+            else:
+                clip_cmd = [sys.executable, "-m", "virtuoso_agent_bridge.clipboard", "--serve-json"]
             proc = subprocess.Popen(
-                [sys.executable, "-m", "virtuoso_agent_bridge.clipboard", "--serve-json"],
+                clip_cmd,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,

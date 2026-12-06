@@ -99,6 +99,27 @@ def test_addon_and_skill_installers_and_setup_cli(tmp_path: Path, capsys) -> Non
 
     st = addon_status(target_addon_dir=addon_dir, cdsinit_path=cdsinit, libmgr_path=libmgr)
     assert st["installed"] is True and st["cdsinit_hooked"] is True and st["libmgr_hooked"] is True
+    assert "vab_unix_socket.py" in st["present_files"]
+    assert "vab_clipboard.py" in st["present_files"]
+
+    # Verify standalone daemon & clipboard modules work outside any venv (isolated -I Python)
+    import subprocess
+    import sys
+
+    probe_daemon = subprocess.run(
+        [sys.executable, "-I", str(addon_dir / "virtuoso_agent_daemon.py"), "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert probe_daemon.returncode == 0, probe_daemon.stderr
+    probe_clip = subprocess.run(
+        [sys.executable, "-I", str(addon_dir / "vab_clipboard.py"), "--help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert probe_clip.returncode == 0, probe_clip.stderr
 
     un = uninstall_addon(target_addon_dir=addon_dir, cdsinit_path=cdsinit, libmgr_path=libmgr)
     assert un["addon_removed"] is True and un["cdsinit_block_removed"] is True
