@@ -77,9 +77,9 @@ Every hook below was verified directly on live `IC25.1` sessions and `IC6.1.8` m
 
 ---
 
-## 3-Minute Quick Start
+## Quick Start
 
-Prerequisites: licensed **Cadence Virtuoso** (**IC25.1** or **IC6.1.8**) on Linux, system `/usr/bin/python3` (`>= 3.9`) for the UDS sidecar, Python `>= 3.10` for the Protocol v2 server.
+Prerequisites: licensed **Cadence Virtuoso** (**IC25.1** or **IC6.1.8**) on Linux, system `/usr/bin/python3` (`>= 3.9`) for the UDS sidecar, Python `>= 3.10` for the Protocol v2 server. For pipx, make sure the chosen Python supports `venv` (typically `python3-venv` on Debian or Ubuntu).
 
 ### Option A — Remote Linux Cadence Server + Laptop AI Client (Recommended SSH Flow)
 
@@ -93,19 +93,15 @@ virtuoso-agent doctor --pretty
 
 *(Note: `v0.6.0a1` is distributed via GitHub Releases with [`SHA256SUMS`](https://github.com/cottman99/virtuoso-agent-bridge/releases/download/v0.6.0a1/SHA256SUMS) until initial PyPI Trusted Publishing is enabled; `eda-bridge-runtime==0.6.0a1` is already published on PyPI. If a project workspace contains its own local `./.cdsinit`, include or load `~/.virtuoso-agent/addon/vab_init.il` once from your site or workspace `.cdsinit`.)*
 
-2. **On your Windows, macOS, or Linux laptop**: install `eda-bridge-runtime==0.6.0a1` and connect over passwordless SSH:
+2. **On your Windows, macOS, or Linux laptop**: With non-interactive SSH access in place, create and activate a Python 3.10+ virtual environment. Install the Runtime and Virtuoso bridge into the same environment so the Runtime can bundle the SSH Worker.
 
 ```console
-python -m pip install "eda-bridge-runtime==0.6.0a1"
+python -m pip install "eda-bridge-runtime==0.6.0a1" "https://github.com/cottman99/virtuoso-agent-bridge/releases/download/v0.6.0a1/virtuoso_agent_bridge-0.6.0a1-py3-none-any.whl"
 eda-runtime connect --ssh user@cadence-host --display :2
 eda-runtime doctor --probe
 ```
 
-Expected green check from `eda-runtime doctor --probe`:
-
-```text
-[OK] virtuoso-cadence-host  ssh · virtuoso_agent_bridge 0.6.0a1 · eda-bridge.protocol/v2 (13 ops)
-```
+Use the X11 display for your Virtuoso session in place of `:2`. If discovery does not select the intended Python, add `--remote-python /path/to/python3.11`. Check the connection for `reachable: true` and `bridge_version` in the `doctor` JSON output.
 
 ### Option B — Single Linux Workstation (AI Client + Virtuoso on One Machine)
 
