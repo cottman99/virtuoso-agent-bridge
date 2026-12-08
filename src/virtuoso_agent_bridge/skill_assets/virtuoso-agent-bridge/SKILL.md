@@ -29,6 +29,7 @@ editing, or simulating Cadence Virtuoso / Maestro / Spectre targets.
 
 3. **Safety & Honest Rollback**:
    - **Never auto-`dbSave`** during `eda.run(mode="live")` or `eda.live_patch`.
+   - **Ask before saving**: a step that writes the person's open workspace to disk (`mode="background"`, or live code that saves or solves in place) returns `needs_approval` from `eda-bridge-runtime`. Say what will be saved and why, wait for their yes, then call again with `save_approved=true`; a saved edit leaves the no-prompt rollback path, so say that too. Offer `mode="copy_solve"` when they want their files untouched. Maestro/ADE netlists the saved cellview, so a rerun after a live edit needs that approval first; offer `branch_name` as the alternative that leaves the original cellview unsaved.
    - Reversible rollbacks follow the strict 3-way contract:
      - `delete_branch`: close branch window, `dbPurge`, `ddDeleteObj`.
      - `revert_unsaved`: modal-free `dbReopen(cv "r")` (restoring mode if needed) or `dbRefreshCellView`.
