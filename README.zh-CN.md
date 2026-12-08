@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> ·
-  <a href="https://github.com/cottman99/virtuoso-agent-bridge/releases/tag/v0.6.0a1"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/cottman99/virtuoso-agent-bridge?include_prereleases&label=release"></a>
+  <a href="https://pypi.org/project/virtuoso-agent-bridge/0.6.0a1/"><img alt="PyPI" src="https://img.shields.io/pypi/v/virtuoso-agent-bridge?include_prereleases"></a>
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
   <a href="https://github.com/cottman99/virtuoso-agent-bridge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/cottman99/virtuoso-agent-bridge/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/cottman99/virtuoso-agent-bridge"></a>
@@ -77,40 +77,36 @@ flowchart LR
 
 ---
 
-## 3 分钟快速上手
+## 快速上手
 
-前置条件：Linux 宿主机已安装合法授权的 **Cadence Virtuoso**（**IC25.1** 或 **IC6.1.8**）、系统 `/usr/bin/python3`（`>= 3.9`）用于独立 UDS 侧车、Python `>= 3.10` 用于 Protocol v2 服务端。
+前置条件：Linux 宿主机已安装合法授权的 **Cadence Virtuoso**（**IC25.1** 或 **IC6.1.8**）、系统 `/usr/bin/python3`（`>= 3.9`）用于独立 UDS 侧车、Python `>= 3.10` 用于 Protocol v2 服务端。安装前确认所选 Python 支持 `venv`（Debian / Ubuntu 上通常需要 `python3-venv`）。
 
 ### 方案 A — 远程 Linux Cadence 服务器 + 本地笔记本 AI 客户端（推荐 SSH 模式）
 
-1. **在远程 Linux Cadence 服务器上**：从 [GitHub Release wheel](https://github.com/cottman99/virtuoso-agent-bridge/releases/tag/v0.6.0a1) 安装 `virtuoso-agent-bridge`（会自动从 PyPI 解析安装 `eda-bridge-runtime>=0.6.0a1,<0.7`），并一键部署 SKILL 插件（`~/.virtuoso-agent/addon/`、`~/.cdsinit` 受管块与 `~/cdsLibMgr.il`）：
+1. **在远程 Linux Cadence 服务器上**：从 [PyPI](https://pypi.org/project/virtuoso-agent-bridge/0.6.0a1/) 安装 `virtuoso-agent-bridge`（会自动从 PyPI 解析安装 `eda-bridge-runtime>=0.6.0a1,<0.7`），并一键部署 SKILL 插件（`~/.virtuoso-agent/addon/`、`~/.cdsinit` 受管块与 `~/cdsLibMgr.il`）：
 
 ```console
-pipx install --include-deps "https://github.com/cottman99/virtuoso-agent-bridge/releases/download/v0.6.0a1/virtuoso_agent_bridge-0.6.0a1-py3-none-any.whl"
+pipx install --include-deps "virtuoso-agent-bridge==0.6.0a1"
 virtuoso-agent setup --with-libmgr
 virtuoso-agent doctor --pretty
 ```
 
-*（说明：`v0.6.0a1` 在首次 PyPI Trusted Publishing 生效前通过 GitHub Releases 分发，附带 [`SHA256SUMS`](https://github.com/cottman99/virtuoso-agent-bridge/releases/download/v0.6.0a1/SHA256SUMS) 校验；其依赖 `eda-bridge-runtime==0.6.0a1` 已发布于 PyPI。若工程工作目录自带本地 `./.cdsinit` 屏蔽了 `~/.cdsinit`，可在站点或工程 `.cdsinit` 末尾按 `!boundp('VAB_AddonDir)` 条件加载 `~/.virtuoso-agent/addon/vab_init.il`。）*
+如果项目目录中的 `./.cdsinit` 覆盖了用户配置，请在站点或项目 `.cdsinit` 中加载 `~/.virtuoso-agent/addon/vab_init.il`。
 
-2. **在本地 Windows / macOS / Linux 笔记本上**：安装 `eda-bridge-runtime==0.6.0a1`，一条命令经免密 SSH 注册连接：
+2. **在本地 Windows / macOS / Linux 笔记本上**：有免交互 SSH 权限后，在笔记本上创建并激活一个 Python 3.10+ 虚拟环境，把 Runtime 和 Virtuoso Bridge 装在同一个环境中。Runtime 会从这个环境打包 SSH Worker。
 
 ```console
-python -m pip install "eda-bridge-runtime==0.6.0a1"
+python -m pip install "eda-bridge-runtime==0.6.0a1" "virtuoso-agent-bridge==0.6.0a1"
 eda-runtime connect --ssh user@cadence-host --display :2
 eda-runtime doctor --probe
 ```
 
-正常就绪时输出示例：
-
-```text
-[OK] virtuoso-cadence-host  ssh · virtuoso_agent_bridge 0.6.0a1 · eda-bridge.protocol/v2 (13 ops)
-```
+将 `:2` 换成 Virtuoso 会话的 X11 Display。若远程 Python 未正确发现，加 `--remote-python /path/to/python3.11`。在 `doctor` 的 JSON 中确认该连接的 `reachable` 为 `true`，并查看 `bridge_version`。
 
 ### 方案 B — 单台 Linux 工作站（AI 客户端与 Virtuoso 同机）
 
 ```console
-pipx install --include-deps "https://github.com/cottman99/virtuoso-agent-bridge/releases/download/v0.6.0a1/virtuoso_agent_bridge-0.6.0a1-py3-none-any.whl"
+pipx install --include-deps "virtuoso-agent-bridge==0.6.0a1"
 virtuoso-agent setup --with-libmgr
 eda-runtime connect --local
 eda-runtime doctor --probe
