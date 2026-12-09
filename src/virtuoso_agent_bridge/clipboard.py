@@ -223,6 +223,9 @@ def _configure_x11_bindings(libx11: Any) -> None:
     ]
     if hasattr(libx11, "XFlush"):
         libx11.XFlush.argtypes = [ctypes.c_void_p]
+    if hasattr(libx11, "XSync"):
+        libx11.XSync.restype = ctypes.c_int
+        libx11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
     if hasattr(libx11, "XConnectionNumber"):
         libx11.XConnectionNumber.restype = ctypes.c_int
         libx11.XConnectionNumber.argtypes = [ctypes.c_void_p]
@@ -356,6 +359,19 @@ def _x11_fd(libx11: Any, dpy: Any) -> int | None:
     return fd if fd >= 0 else None
 
 
+def _sync_x11(libx11: Any, dpy: Any) -> None:
+    if hasattr(libx11, "XFlush"):
+        libx11.XFlush(dpy)
+    if hasattr(libx11, "XSync"):
+        libx11.XSync(dpy, 0)
+
+
+def _still_owns_clipboard(libx11: Any, dpy: Any, atom_clipboard: int, win: int) -> bool:
+    if hasattr(libx11, "XSync"):
+        libx11.XSync(dpy, 0)
+    return int(libx11.XGetSelectionOwner(dpy, atom_clipboard)) == int(win)
+
+
 def serve_x11_clipboard_owner(
     plain_text: str,
     html_text: str | None = None,
@@ -390,8 +406,7 @@ def serve_x11_clipboard_owner(
         atoms = _intern_clipboard_atoms(libx11, dpy)
 
         libx11.XSetSelectionOwner(dpy, atoms["clipboard"], win, 0)
-        if hasattr(libx11, "XFlush"):
-            libx11.XFlush(dpy)
+        _sync_x11(libx11, dpy)
         if libx11.XGetSelectionOwner(dpy, atoms["clipboard"]) != win:
             return False
 
@@ -412,7 +427,9 @@ def serve_x11_clipboard_owner(
             while libx11.XPending(dpy) > 0:
                 libx11.XNextEvent(dpy, ctypes.byref(ev))
                 if ev.type == _SELECTION_CLEAR:
-                    return True
+                    if not _still_owns_clipboard(libx11, dpy, atoms["clipboard"], win):
+                        return True
+                    continue
                 if ev.type == _SELECTION_REQUEST:
                     _handle_selection_request(
                         libx11,
@@ -512,8 +529,7 @@ def serve_x11_clipboard_stream(
         targets_list, targets_raw = _encode_targets_payload(atoms, has_html=bool(html_bytes))
 
         libx11.XSetSelectionOwner(dpy, atoms["clipboard"], win, 0)
-        if hasattr(libx11, "XFlush"):
-            libx11.XFlush(dpy)
+        _sync_x11(libx11, dpy)
         if libx11.XGetSelectionOwner(dpy, atoms["clipboard"]) != win:
             return False
 
@@ -537,8 +553,7 @@ def serve_x11_clipboard_stream(
                             atoms, has_html=bool(html_bytes)
                         )
                         libx11.XSetSelectionOwner(dpy, atoms["clipboard"], win, 0)
-                        if hasattr(libx11, "XFlush"):
-                            libx11.XFlush(dpy)
+                        _sync_x11(libx11, dpy)
                         return True
 
         x_fd = _x11_fd(libx11, dpy)
@@ -547,7 +562,23 @@ def serve_x11_clipboard_stream(
             while libx11.XPending(dpy) > 0:
                 libx11.XNextEvent(dpy, ctypes.byref(ev))
                 if ev.type == _SELECTION_CLEAR:
-                    return True
+                    # A delayed SelectionClear from Virtuoso's hiSetClipboard can arrive
+                    # after we already reclaimed CLIPBOARD on a newer NDJSON update (or
+                    # while that update is already queued on stdin). Only exit if another
+                    # X11 client currently owns CLIPBOARD after syncing.
+                    reclaimed = _apply_one_buffered_update()
+                    if not reclaimed and os.name != "nt":
+                        with suppress(OSError, ValueError):
+                            r_stdin, _, _ = select.select([eff_stdin_fd], [], [], 0.0)
+                            if eff_stdin_fd in r_stdin:
+                                chunk = os.read(eff_stdin_fd, 65536)
+                                if not chunk:
+                                    return True
+                                buf.extend(chunk)
+                                _apply_one_buffered_update()
+                    if not _still_owns_clipboard(libx11, dpy, atoms["clipboard"], win):
+                        return True
+                    continue
                 if ev.type == _SELECTION_REQUEST:
                     _handle_selection_request(
                         libx11,

@@ -874,10 +874,16 @@ class VirtuosoAdapter(Adapter):
         if isinstance(ctx_record, Mapping) and not payload.get("allow_stale", False):
             staleness = check_context_staleness(ctx_record)
             if staleness["stale"]:
+                msg = (
+                    "Target design file disappeared after Copy for AI context was captured; "
+                    "re-capture context or pass allow_stale=True."
+                    if staleness.get("reason") == "target_path_missing"
+                    else "Target design file mtime changed after Copy for AI context was captured; "
+                    "re-capture context or pass allow_stale=True."
+                )
                 raise ExecutionError(
                     "stale_context",
-                    "Target design file mtime changed after Copy for AI context was captured; "
-                    "re-capture context or pass allow_stale=True.",
+                    msg,
                     phase="admission",
                     evidence=staleness,
                 )

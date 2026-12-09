@@ -364,8 +364,56 @@ def build_virtuoso_context_ref(
     return validate_context_ref(payload)
 
 
+def _is_same_host(record_hostname: Any) -> bool:
+    if not isinstance(record_hostname, str) or not record_hostname.strip():
+        return True
+    rec = record_hostname.strip().lower()
+    if rec in {"localhost", "127.0.0.1", "::1"}:
+        return True
+    local_full = (socket.gethostname() or "").strip().lower()
+    if not local_full:
+        return True
+    if rec == local_full:
+        return True
+    if "." in rec and "." in local_full:
+        return False
+    return rec.split(".")[0] == local_full.split(".")[0]
+
+
+def _resolve_dir_primary_file(directory: Path) -> Path | None:
+    for oa_file in ("sch.oa", "layout.oa", "symbol.oa", "maestro.sdb"):
+        candidate = directory / oa_file
+        if candidate.is_file():
+            return candidate
+    for ext_pat in ("*.oa", "*.sdb"):
+        matched = sorted(directory.glob(ext_pat))
+        if matched and matched[0].is_file():
+            return matched[0]
+    return None
+
+
+def _compare_mtime(target: Path, recorded_ns: int) -> dict[str, Any] | None:
+    try:
+        cur_ns = target.stat().st_mtime_ns
+    except OSError:
+        return None
+    # SKILL fileTimeModified() only has 1-second resolution (recorded as sec * 1e9).
+    # Avoid false stale positives when OS filesystems carry sub-second nanoseconds.
+    if recorded_ns % 1_000_000_000 == 0:
+        is_stale = (cur_ns // 1_000_000_000) != (recorded_ns // 1_000_000_000)
+    else:
+        is_stale = cur_ns != recorded_ns
+    return {
+        "stale": is_stale,
+        "reason": "mtime_changed" if is_stale else None,
+        "recorded_mtime_ns": recorded_ns,
+        "current_mtime_ns": cur_ns,
+        "checked_path": str(target),
+    }
+
+
 def check_context_staleness(record: Mapping[str, Any]) -> dict[str, Any]:
-    """Check whether disk artifact mtime changed since context capture (disk-only)."""
+    """Check whether disk artifact mtime changed or disappeared since capture (disk-only)."""
     revision = record.get("revision")
     if not isinstance(revision, Mapping):
         return {"stale": False, "reason": None, "recorded_mtime_ns": None, "current_mtime_ns": None}
@@ -386,57 +434,57 @@ def check_context_staleness(record: Mapping[str, Any]) -> dict[str, Any]:
         if isinstance(raw_rev_path, str) and raw_rev_path.strip()
         else None
     )
-    candidate_paths: list[Path] = []
-    for raw in (revision.get("path"), revision.get("file"), record.get("workspace_or_project")):
+    explicit_paths: list[Path] = []
+    for raw in (revision.get("path"), revision.get("file")):
         if isinstance(raw, str) and raw.strip():
-            candidate_paths.append(Path(raw.strip()))
-    for candidate in candidate_paths:
-        target = candidate
-        if target.is_dir():
+            explicit_paths.append(Path(raw.strip()))
+
+    if explicit_paths:
+        for candidate in explicit_paths:
             if path_is_dir and rev_path_obj is not None and candidate == rev_path_obj:
-                try:
-                    cur_ns = target.stat().st_mtime_ns
-                except OSError:
-                    continue
-                if recorded_ns % 1_000_000_000 == 0:
-                    is_stale = (cur_ns // 1_000_000_000) != (recorded_ns // 1_000_000_000)
-                else:
-                    is_stale = cur_ns != recorded_ns
-                return {
-                    "stale": is_stale,
-                    "reason": "mtime_changed" if is_stale else None,
-                    "recorded_mtime_ns": recorded_ns,
-                    "current_mtime_ns": cur_ns,
-                    "checked_path": str(target),
-                }
-            for oa_file in ("sch.oa", "layout.oa", "symbol.oa", "maestro.sdb"):
-                if (target / oa_file).is_file():
-                    target = target / oa_file
-                    break
-            else:
-                for ext_pat in ("*.oa", "*.sdb"):
-                    matched = sorted(target.glob(ext_pat))
-                    if matched and matched[0].is_file():
-                        target = matched[0]
-                        break
-        if target.is_file():
-            try:
-                cur_ns = target.stat().st_mtime_ns
-            except OSError:
+                if candidate.is_dir():
+                    compared = _compare_mtime(candidate, recorded_ns)
+                    if compared is not None:
+                        return compared
                 continue
-            # SKILL fileTimeModified() only has 1-second resolution (recorded as sec * 1e9).
-            # Avoid false stale positives when OS filesystems carry sub-second nanoseconds.
-            if recorded_ns % 1_000_000_000 == 0:
-                is_stale = (cur_ns // 1_000_000_000) != (recorded_ns // 1_000_000_000)
-            else:
-                is_stale = cur_ns != recorded_ns
+            target = candidate
+            if target.is_dir():
+                resolved = _resolve_dir_primary_file(target)
+                if resolved is None:
+                    continue
+                target = resolved
+            if target.is_file():
+                compared = _compare_mtime(target, recorded_ns)
+                if compared is not None:
+                    return compared
+        if _is_same_host(record.get("hostname")):
             return {
-                "stale": is_stale,
-                "reason": "mtime_changed" if is_stale else None,
+                "stale": True,
+                "reason": "target_path_missing",
                 "recorded_mtime_ns": recorded_ns,
-                "current_mtime_ns": cur_ns,
-                "checked_path": str(target),
+                "current_mtime_ns": None,
+                "checked_path": str(explicit_paths[0]),
             }
+        return {
+            "stale": False,
+            "reason": "target_path_unavailable",
+            "recorded_mtime_ns": recorded_ns,
+            "current_mtime_ns": None,
+        }
+
+    # Pathless / legacy records (e.g. CIW/ViVA or older records carrying only workspace_or_project).
+    raw_ws = record.get("workspace_or_project")
+    if isinstance(raw_ws, str) and raw_ws.strip():
+        target = Path(raw_ws.strip())
+        if target.is_dir():
+            resolved = _resolve_dir_primary_file(target)
+            if resolved is not None:
+                target = resolved
+        if target.is_file():
+            compared = _compare_mtime(target, recorded_ns)
+            if compared is not None:
+                return compared
+
     return {
         "stale": False,
         "reason": "target_path_unavailable",

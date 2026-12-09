@@ -174,9 +174,13 @@ class _FakeLibX11:
         self.change_props: list[tuple[int, int, int, int, bytes, int]] = []
         self.sent_events: list[tuple[int, int]] = []
         self.flush_count = 0
+        self.sync_count = 0
+        self.get_owner_calls = 0
+        self.current_owner = 0
         self.destroyed_windows: list[int] = []
         self.closed_displays: list[int] = []
         self._queue: list[clipboard._XEvent] = []
+        self._event_owner_overrides: dict[int, int] = {}
 
         # ctypes attribute compatibility
         for name in (
@@ -191,6 +195,7 @@ class _FakeLibX11:
             "XChangeProperty",
             "XSendEvent",
             "XFlush",
+            "XSync",
             "XDestroyWindow",
             "XCloseDisplay",
         ):
@@ -212,17 +217,21 @@ class _FakeLibX11:
         return self._atoms[name]
 
     def _impl_XSetSelectionOwner(self, _dpy: int, sel: int, win: int, _t: int) -> None:
+        self.current_owner = win
         self.owner_calls.append((sel, win))
         self._events_fn(self)
 
     def _impl_XGetSelectionOwner(self, _dpy: int, _sel: int) -> int:
-        return 42
+        self.get_owner_calls += 1
+        return self.current_owner
 
     def _impl_XPending(self, _dpy: int) -> int:
         return len(self._queue)
 
     def _impl_XNextEvent(self, _dpy: int, ev_ptr: Any) -> None:
         ev = self._queue.pop(0)
+        if id(ev) in self._event_owner_overrides:
+            self.current_owner = self._event_owner_overrides.pop(id(ev))
         ctypes.memmove(ev_ptr, ctypes.byref(ev), ctypes.sizeof(clipboard._XEvent))
 
     def _impl_XChangeProperty(
@@ -248,6 +257,10 @@ class _FakeLibX11:
     def _impl_XFlush(self, _dpy: int) -> None:
         self.flush_count += 1
 
+    def _impl_XSync(self, _dpy: int, _discard: int) -> int:
+        self.sync_count += 1
+        return 1
+
     def _impl_XDestroyWindow(self, _dpy: int, win: int) -> None:
         self.destroyed_windows.append(win)
 
@@ -267,6 +280,7 @@ def test_p0_4_x11_clipboard_text_plain_atom_and_no_90s_suicide(monkeypatch) -> N
             fake._queue.append(ev)
         clear_ev = clipboard._XEvent()
         clear_ev.type = clipboard._SELECTION_CLEAR
+        fake._event_owner_overrides[id(clear_ev)] = 9999
         fake._queue.append(clear_ev)
 
     fake_x11 = _FakeLibX11(_enqueue_requests)
@@ -754,3 +768,243 @@ def test_p1_12_startup_nograph_isolated_python_0600_utc_hostname_json_banner_rev
     assert "newCv && !afterMod" in live_il
     assert "isCallable('hiGetWindowList)" in live_il
     assert "isCallable('hiRedraw)" in live_il
+
+
+# ---------------------------------------------------------------------------
+# Codex Joint Adversarial Review Findings (1..4)
+# ---------------------------------------------------------------------------
+def test_codex_review_1_hier_selection_never_leaks_across_designs() -> None:
+    il = _read_il()
+    _check_balanced_parens_skill(il)
+
+    helper_start = il.index("procedure(VAB_ObjBelongsToCellView(")
+    hier_start = il.index("procedure(VAB_CollectHierSelectionItems(")
+    hier_end = il.index("procedure(VAB_CopyCIWContext()")
+    helper_block = il[helper_start:hier_start]
+    hier_fn = il[hier_start:hier_end]
+
+    # Must inspect the errset tuple directly (non-nil means call succeeded even if car is nil).
+    assert "when(idx == 0 && cv && isCallable('hsmGetSelectedSet)" in hier_fn
+    assert "hRes = errset(hsmGetSelectedSet(?cellview cv) nil)" in hier_fn
+    assert "if(hRes then" in hier_fn
+    assert "hsmSel = car(hRes)" in hier_fn
+    # Must NEVER fall through from nil ?cellview result via or(...) to unrestricted selection.
+    assert "when(cv car(errset(hsmGetSelectedSet(?cellview cv) nil)))" not in hier_fn
+    # Fallback on unsupported ?cellview must filter strictly to objects belonging to cv.
+    assert "VAB_HierEntryBelongsToCellView(entry cv)" in hier_fn
+    assert "obj~>cellView" in helper_block
+    assert "objCv == cv" in helper_block
+    assert "oLib == cvLib && oCell == cvCell && oView == cvView" in helper_block
+    assert "VAB_ObjBelongsToCellView(rootInst cv)" in helper_block
+
+
+def test_codex_review_2_x11_delayed_selection_clear_race_preserves_new_copy(monkeypatch) -> None:
+    def _make_req(fake: _FakeLibX11, target_name: bytes, requestor: int = 888) -> clipboard._XEvent:
+        ev = clipboard._XEvent()
+        ev.xselectionrequest.type = clipboard._SELECTION_REQUEST
+        ev.xselectionrequest.requestor = requestor
+        ev.xselectionrequest.selection = fake._atoms[b"CLIPBOARD"]
+        ev.xselectionrequest.target = fake._atoms[target_name]
+        ev.xselectionrequest.property = 555
+        return ev
+
+    # 1) Stream mode: Virtuoso's hiSetClipboard queues SelectionClear before 2nd NDJSON
+    #    update reclaims CLIPBOARD; helper must NOT exit on stale SelectionClear when
+    #    XGetSelectionOwner still returns win, and must exit only when owner != win.
+    def _on_owner_stream(fake: _FakeLibX11) -> None:
+        if len(fake.owner_calls) == 1:
+            fake._queue.append(_make_req(fake, b"text/plain"))
+        elif len(fake.owner_calls) == 2:
+            # Stale SelectionClear arrives after reclaim -> current_owner is still 42 (win).
+            stale_clear = clipboard._XEvent()
+            stale_clear.type = clipboard._SELECTION_CLEAR
+            fake._queue.append(stale_clear)
+            # Subsequent paste requests MUST still receive the 2nd payload!
+            fake._queue.append(_make_req(fake, b"text/plain"))
+            fake._queue.append(_make_req(fake, b"text/html"))
+            # Genuine external app steals CLIPBOARD -> current_owner becomes 9999 != 42.
+            real_clear = clipboard._XEvent()
+            real_clear.type = clipboard._SELECTION_CLEAR
+            fake._event_owner_overrides[id(real_clear)] = 9999
+            fake._queue.append(real_clear)
+
+    fake_stream = _FakeLibX11(_on_owner_stream)
+    monkeypatch.setattr(clipboard, "_load_x11", lambda: fake_stream)
+
+    r_fd, w_fd = os.pipe()
+    try:
+        # Keep w_fd OPEN while running so exit proves genuine SelectionClear (not EOF).
+        os.write(
+            w_fd,
+            (
+                json.dumps({"plain": "first-copy", "html": "<a>1</a>", "display": ":9"})
+                + "\n"
+                + json.dumps({"plain": "second-copy", "html": "<a>2</a>", "display": ":9"})
+                + "\n"
+            ).encode("utf-8"),
+        )
+        ok = clipboard.serve_x11_clipboard_stream(display=":9", stdin_fd=r_fd)
+        assert ok is True
+    finally:
+        os.close(w_fd)
+        os.close(r_fd)
+
+    assert len(fake_stream.owner_calls) == 2
+    assert fake_stream.sync_count >= 4
+    assert fake_stream.destroyed_windows == [42]
+    served_plain = [
+        e[4] for e in fake_stream.change_props if e[1] == fake_stream._atoms[b"text/plain"]
+    ]
+    served_html = [
+        e[4] for e in fake_stream.change_props if e[1] == fake_stream._atoms[b"text/html"]
+    ]
+    assert served_plain == [b"first-copy", b"second-copy"]
+    assert served_html == [b"<a>2</a>"]
+
+    # 2) One-shot owner mode: stale SelectionClear while still owning win does NOT exit.
+    def _on_owner_oneshot(fake: _FakeLibX11) -> None:
+        stale_clear = clipboard._XEvent()
+        stale_clear.type = clipboard._SELECTION_CLEAR
+        fake._queue.append(stale_clear)
+        fake._queue.append(_make_req(fake, b"text/plain"))
+        real_clear = clipboard._XEvent()
+        real_clear.type = clipboard._SELECTION_CLEAR
+        fake._event_owner_overrides[id(real_clear)] = 8888
+        fake._queue.append(real_clear)
+
+    fake_once = _FakeLibX11(_on_owner_oneshot)
+    monkeypatch.setattr(clipboard, "_load_x11", lambda: fake_once)
+    assert clipboard.serve_x11_clipboard_owner("keep-me", "<a>keep</a>", display=":9") is True
+    once_plain = [e[4] for e in fake_once.change_props if e[1] == fake_once._atoms[b"text/plain"]]
+    assert once_plain == [b"keep-me"]
+    assert fake_once.sync_count >= 3
+
+
+def test_codex_review_3_libmgr_csf_fallback_includes_cds_inst_dir_root(tmp_path: Path) -> None:
+    block = render_libmgr_block(tmp_path / "addon", libmgr_path=tmp_path / "home" / "cdsLibMgr.il")
+    _check_balanced_parens_skill(block)
+    assert 'strcat(_vabInst "/cdsLibMgr.il")' in block
+    assert 'strcat(_vabInst "/tools/dfII/local/cdsLibMgr.il")' in block
+    assert 'strcat(_vabInst "/share/cdssetup/cdsLibMgr.il")' in block
+
+
+def test_codex_review_4_disappeared_revision_target_marked_stale(tmp_path: Path) -> None:
+    from eda_bridge_runtime.ledger import ExecutionLedger
+    from eda_bridge_runtime.protocol import RequestEnvelope
+    from eda_bridge_runtime.runtime import Runtime
+
+    from virtuoso_agent_bridge.context_store import persist_context_ref
+    from virtuoso_agent_bridge.runtime_server import VirtuosoAdapter
+    from virtuoso_agent_bridge.transport.unix_socket import register_session
+
+    view_dir = tmp_path / "demoLib" / "amp" / "schematic"
+    view_dir.mkdir(parents=True)
+    sch_oa = view_dir / "sch.oa"
+    sch_oa.write_text("oa-v1", encoding="utf-8")
+    # Even if another file exists in the same view directory, deleting recorded sch.oa is stale.
+    other_oa = view_dir / "thumbnail.oa"
+    other_oa.write_text("thumb", encoding="utf-8")
+    recorded_ns = sch_oa.stat().st_mtime_ns
+
+    ref_file = build_virtuoso_context_ref(
+        design_or_cellview="demoLib:amp:schematic",
+        workspace_or_project=str(view_dir),
+        revision={
+            "kind": "db_modified",
+            "modified": False,
+            "stat_mtime_ns": recorded_ns,
+            "path": str(sch_oa),
+        },
+    )
+    assert check_context_staleness(ref_file)["stale"] is False
+
+    sch_oa.unlink()
+    missing_file_res = check_context_staleness(ref_file)
+    assert missing_file_res["stale"] is True
+    assert missing_file_res["reason"] == "target_path_missing"
+    assert missing_file_res["current_mtime_ns"] is None
+
+    # Disappeared directory target with path_is_dir=True is also marked stale.
+    cell_dir = tmp_path / "demoLib" / "lna"
+    cell_dir.mkdir(parents=True)
+    dir_ns = cell_dir.stat().st_mtime_ns
+    ref_dir = build_virtuoso_context_ref(
+        design_or_cellview="demoLib:lna",
+        workspace_or_project=str(cell_dir),
+        revision={
+            "kind": "db_modified",
+            "modified": False,
+            "stat_mtime_ns": dir_ns,
+            "path": str(cell_dir),
+            "path_is_dir": True,
+        },
+    )
+    assert check_context_staleness(ref_dir)["stale"] is False
+    cell_dir.rmdir()
+    missing_dir_res = check_context_staleness(ref_dir)
+    assert missing_dir_res["stale"] is True
+    assert missing_dir_res["reason"] == "target_path_missing"
+
+    # Exec Lane live_patch must reject the disappeared-file context with stale_context.
+    sdir = tmp_path / "sessions"
+    cdir = tmp_path / "contexts"
+    rdir = tmp_path / "runtime"
+    pid = os.getpid()
+    register_session(pid=pid, sock_path=sdir / f"{pid}.sock", sessions_dir_path=sdir)
+    ref_file["session"] = {"pid": pid, "sock": str(sdir / f"{pid}.sock"), "display": ":3"}
+    persist_context_ref(ref_file, directory=cdir)
+
+    adapter = VirtuosoAdapter(
+        sessions_path=sdir,
+        contexts_path=cdir,
+        runtime_path=rdir,
+        is_alive=lambda p: p == pid,
+    )
+    runtime = Runtime(
+        ExecutionLedger(rdir / "ledger.sqlite3"),
+        resource_path=rdir / "res.sqlite3",
+    )
+    runtime.register("virtuoso", adapter)
+    patch_err = runtime.execute(
+        RequestEnvelope(
+            operation="eda.live_patch",
+            target={"eda": "virtuoso", "context_id": ref_file["id"]},
+            payload={"code": "(mutate_ok)"},
+            idempotency_key="idem_missing_target_1",
+        )
+    )
+    assert patch_err.ok is False
+    assert patch_err.error["code"] == "stale_context"
+
+    # Remote-host context whose path does not exist locally must stay non-stale (unavailable).
+    remote_ref = build_virtuoso_context_ref(
+        design_or_cellview="demoLib:amp:schematic",
+        workspace_or_project="/nfs/remote_only/demoLib/amp/schematic",
+        hostname="remote-eda-host.invalid",
+        revision={
+            "kind": "db_modified",
+            "modified": False,
+            "stat_mtime_ns": recorded_ns,
+            "path": "/nfs/remote_only/demoLib/amp/schematic/sch.oa",
+        },
+    )
+    remote_res = check_context_staleness(remote_ref)
+    assert remote_res["stale"] is False
+    assert remote_res["reason"] == "target_path_unavailable"
+
+    # Pathless CIW context (revision.path=None, cwd without OA files) stays non-stale.
+    ciw_ref = build_virtuoso_context_ref(
+        design_or_cellview="CIW",
+        workspace_or_project=str(tmp_path),
+        scope="workspace",
+        editor="ciw",
+        revision={
+            "kind": "db_modified",
+            "modified": False,
+            "stat_mtime_ns": int(time.time()) * 1_000_000_000,
+            "path": None,
+        },
+    )
+    ciw_res = check_context_staleness(ciw_ref)
+    assert ciw_res["stale"] is False
+    assert ciw_res["reason"] == "target_path_unavailable"

@@ -151,6 +151,7 @@ def render_libmgr_block(
                 "      )",
                 "      when(stringp(_vabInst) && strlen(_vabInst) > 0",
                 "        _vabCands = append(_vabCands list(",
+                '          strcat(_vabInst "/cdsLibMgr.il")',
                 '          strcat(_vabInst "/tools/dfII/local/cdsLibMgr.il")',
                 '          strcat(_vabInst "/share/cdssetup/cdsLibMgr.il")',
                 "        ))",
