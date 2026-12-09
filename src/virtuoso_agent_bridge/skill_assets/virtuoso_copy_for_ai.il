@@ -1591,10 +1591,52 @@ procedure(VAB_FormatObjHierPath(pathList)
   )
 )
 
+procedure(VAB_ObjBelongsToCellView(obj cv)
+  when(cv && dbobjectp(obj)
+    let((objCv cvLib cvCell cvView oLib oCell oView)
+      objCv = car(errset(obj~>cellView nil))
+      cond(
+        (!objCv nil)
+        (objCv == cv t)
+        (t
+          cvLib = VAB_NonEmptyStr(car(errset(cv~>libName nil)))
+          cvCell = VAB_NonEmptyStr(car(errset(cv~>cellName nil)))
+          cvView = VAB_NonEmptyStr(car(errset(cv~>viewName nil)))
+          oLib = VAB_NonEmptyStr(car(errset(objCv~>libName nil)))
+          oCell = VAB_NonEmptyStr(car(errset(objCv~>cellName nil)))
+          oView = VAB_NonEmptyStr(car(errset(objCv~>viewName nil)))
+          cvLib && cvCell && cvView && oLib == cvLib && oCell == cvCell && oView == cvView
+        )
+      )
+    )
+  )
+)
+
+procedure(VAB_HierEntryBelongsToCellView(entry cv)
+  cond(
+    (!cv nil)
+    (dbobjectp(entry)
+      VAB_ObjBelongsToCellView(entry cv)
+    )
+    (listp(entry) && dbobjectp(car(entry))
+      let((hPathList firstStep rootInst)
+        hPathList = cadr(entry)
+        firstStep = when(listp(hPathList) && hPathList car(hPathList))
+        rootInst = when(firstStep if(listp(firstStep) car(firstStep) firstStep))
+        if(dbobjectp(rootInst)
+          VAB_ObjBelongsToCellView(rootInst cv)
+          VAB_ObjBelongsToCellView(car(entry) cv)
+        )
+      )
+    )
+    (t nil)
+  )
+)
+
 procedure(VAB_CollectHierSelectionItems(win cv)
   ; Collect hierarchical selection from geGetObjectSelectedSet / hsmGetSelectedSet
   ; (used by Navigator right-click and as fallback when flat geGetSelSet is empty).
-  let((items total idx objSel hsmSel)
+  let((items total idx objSel hRes hsmRaw hsmSel)
     items = '()
     total = 0
     idx = 0
@@ -1616,10 +1658,22 @@ procedure(VAB_CollectHierSelectionItems(win cv)
         )
       )
     )
-    when(idx == 0 && isCallable('hsmGetSelectedSet)
-      hsmSel = or(
-        when(cv car(errset(hsmGetSelectedSet(?cellview cv) nil)))
-        car(errset(hsmGetSelectedSet() nil))
+    when(idx == 0 && cv && isCallable('hsmGetSelectedSet)
+      ; Check errset tuple directly: non-nil hRes means ?cellview succeeded (even when
+      ; car(hRes) is nil for 0 selections in cv) -- never fall back to global selection.
+      hRes = errset(hsmGetSelectedSet(?cellview cv) nil)
+      if(hRes then
+        hsmSel = car(hRes)
+      else
+        hsmRaw = car(errset(hsmGetSelectedSet() nil))
+        when(listp(hsmRaw) && hsmRaw
+          hsmSel = '()
+          foreach(entry hsmRaw
+            when(VAB_HierEntryBelongsToCellView(entry cv)
+              hsmSel = append(hsmSel list(entry))
+            )
+          )
+        )
       )
       when(listp(hsmSel) && hsmSel
         total = length(hsmSel)
