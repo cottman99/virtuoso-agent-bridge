@@ -34,6 +34,7 @@ def run_doctor(
     skill_target_dir: Path | None = None,
     explicit_docs_root: str | Path | None = None,
     probe_live_sessions: bool = True,
+    cwd: Path | None = None,
 ) -> dict[str, Any]:
     """Run non-destructive health diagnostics across Cadence, addon, docs, and UDS sessions."""
     cfg = load_config()
@@ -46,6 +47,7 @@ def run_doctor(
         target_addon_dir=target_addon_dir or addon_dir(ensure=False),
         cdsinit_path=cdsinit_path,
         libmgr_path=libmgr_path,
+        cwd=cwd,
     )
     skill_state = agent_skill_status(target_dir=skill_target_dir)
 
@@ -70,12 +72,16 @@ def run_doctor(
     except ImportError:
         runtime_ok = False
 
+    shadowing = addon_state.get("shadowing") or {}
+    warnings = list(shadowing.get("warnings") or [])
+
     return {
         "status": "ready" if runtime_ok else "degraded",
         "ok": runtime_ok,
         "agent_home": str(agent_home()),
         "il_asset": str(copy_for_ai_il_path()),
         "daemon_asset": str(daemon_script_path()),
+        "warnings": warnings,
         "python": {
             "executable": sys.executable,
             "version": (

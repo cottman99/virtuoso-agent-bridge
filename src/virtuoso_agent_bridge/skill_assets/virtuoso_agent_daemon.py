@@ -25,7 +25,14 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 _HERE = Path(__file__).resolve().parent
-_SRC_ROOT = Path(__file__).resolve().parents[2]
+_CANDIDATE_SRC_ROOT = (
+    Path(__file__).resolve().parents[2] if len(Path(__file__).resolve().parents) > 2 else None
+)
+_REPO_SRC_ROOT: Optional[Path] = (
+    _CANDIDATE_SRC_ROOT
+    if _CANDIDATE_SRC_ROOT is not None and (_CANDIDATE_SRC_ROOT / "virtuoso_agent_bridge").is_dir()
+    else None
+)
 try:
     from virtuoso_agent_bridge.transport.unix_socket import (
         BridgeTimeoutError,
@@ -47,9 +54,9 @@ except ImportError:
             register_session,
             unregister_session,
         )
-    else:
-        if str(_SRC_ROOT) not in sys.path:
-            sys.path.insert(0, str(_SRC_ROOT))
+    elif _REPO_SRC_ROOT is not None:
+        if str(_REPO_SRC_ROOT) not in sys.path:
+            sys.path.insert(0, str(_REPO_SRC_ROOT))
         from virtuoso_agent_bridge.transport.unix_socket import (
             BridgeTimeoutError,
             SkillEvaluationError,
@@ -58,6 +65,8 @@ except ImportError:
             register_session,
             unregister_session,
         )
+    else:
+        raise
 
 try:
     import fcntl as _fcntl
@@ -101,11 +110,92 @@ class VirtuosoPipeBridge:
         self._rx_buf = bytearray()
         self._pipe_closed = threading.Event()
         self._clip_proc: Optional[subprocess.Popen[bytes]] = None
+        self._clip_display: str = ""
         _set_nonblocking(self._stdin_fd)
 
     @property
     def pipe_closed(self) -> bool:
         return self._pipe_closed.is_set()
+
+    def _reap_clipboard_owner(self) -> None:
+        """Reap an exited clipboard helper so no zombie processes accumulate."""
+        proc = self._clip_proc
+        if proc is None:
+            return
+        if proc.poll() is None:
+            return
+        if proc.stdin is not None:
+            with suppress(OSError, ValueError):
+                proc.stdin.close()
+        with suppress(OSError, subprocess.SubprocessError):
+            proc.wait(timeout=0.5)
+        self._clip_proc = None
+        self._clip_display = ""
+
+    def _stop_clipboard_owner(self) -> None:
+        """Gracefully close and reap the active clipboard owner subprocess."""
+        proc = self._clip_proc
+        self._clip_proc = None
+        self._clip_display = ""
+        if proc is None:
+            return
+        if proc.stdin is not None:
+            with suppress(OSError, ValueError):
+                proc.stdin.close()
+        if proc.poll() is None:
+            try:
+                proc.wait(timeout=0.5)
+            except subprocess.TimeoutExpired:
+                with suppress(OSError):
+                    proc.terminate()
+                try:
+                    proc.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    with suppress(OSError):
+                        proc.kill()
+                    with suppress(OSError, subprocess.SubprocessError):
+                        proc.wait(timeout=1.0)
+        else:
+            with suppress(OSError, subprocess.SubprocessError):
+                proc.wait(timeout=0.5)
+
+    def _build_clipboard_command_and_env(
+        self, eff_display: str
+    ) -> tuple[list[str], dict[str, str]]:
+        env = dict(os.environ)
+        env["DISPLAY"] = eff_display
+        for bad_var in ("LD_LIBRARY_PATH", "LD_PRELOAD", "PYTHONHOME"):
+            env.pop(bad_var, None)
+        standalone_clip = _HERE / "vab_clipboard.py"
+        if standalone_clip.is_file():
+            env.pop("PYTHONPATH", None)
+            clip_cmd = [
+                sys.executable,
+                "-I",
+                str(standalone_clip),
+                "--serve-stream",
+                "--display",
+                eff_display,
+            ]
+            return clip_cmd, env
+        if _REPO_SRC_ROOT is not None:
+            existing_pp = env.get("PYTHONPATH", "")
+            parts = [p for p in existing_pp.split(os.pathsep) if p]
+            if str(_REPO_SRC_ROOT) not in parts:
+                env["PYTHONPATH"] = (
+                    f"{_REPO_SRC_ROOT}{os.pathsep}{existing_pp}"
+                    if existing_pp
+                    else str(_REPO_SRC_ROOT)
+                )
+        clip_cmd = [
+            sys.executable,
+            "-m",
+            "virtuoso_agent_bridge.clipboard",
+            "--serve-stream",
+            "--display",
+            eff_display,
+        ]
+        return clip_cmd, env
 
     def _spawn_clipboard_owner(self, payload: Dict[str, Any]) -> None:
         if sys.platform.startswith("win") or sys.platform == "darwin":
@@ -116,45 +206,55 @@ class VirtuosoPipeBridge:
         eff_display = str(payload.get("display") or os.environ.get("DISPLAY") or "").strip()
         if not eff_display:
             return
-        if self._clip_proc is not None and self._clip_proc.poll() is None:
-            with suppress(OSError):
-                self._clip_proc.terminate()
-            self._clip_proc = None
-        env = dict(os.environ)
-        env["DISPLAY"] = eff_display
-        existing_pp = env.get("PYTHONPATH", "")
-        if str(_SRC_ROOT) not in existing_pp.split(os.pathsep):
-            env["PYTHONPATH"] = (
-                f"{_SRC_ROOT}{os.pathsep}{existing_pp}" if existing_pp else str(_SRC_ROOT)
+
+        self._reap_clipboard_owner()
+        line_bytes = (
+            json.dumps(
+                {
+                    "plain": plain,
+                    "html": payload.get("html") or None,
+                    "display": eff_display,
+                },
+                ensure_ascii=False,
             )
-        encoded = json.dumps(
-            {
-                "plain": plain,
-                "html": payload.get("html") or None,
-                "display": eff_display,
-                "timeout_seconds": float(payload.get("timeout_seconds") or 90.0),
-            },
-            ensure_ascii=False,
-        )
+            + "\n"
+        ).encode("utf-8")
+
+        # Update existing persistent owner in-place (zero flicker, zero extra forks).
+        if (
+            self._clip_proc is not None
+            and self._clip_display == eff_display
+            and self._clip_proc.poll() is None
+            and self._clip_proc.stdin is not None
+        ):
+            try:
+                self._clip_proc.stdin.write(line_bytes)
+                self._clip_proc.stdin.flush()
+                return
+            except (OSError, ValueError):
+                self._stop_clipboard_owner()
+        elif self._clip_proc is not None:
+            self._stop_clipboard_owner()
+
+        clip_cmd, env = self._build_clipboard_command_and_env(eff_display)
         with suppress(OSError):
-            standalone_clip = _HERE / "vab_clipboard.py"
-            if standalone_clip.is_file():
-                clip_cmd = [sys.executable, str(standalone_clip), "--serve-json"]
-            else:
-                clip_cmd = [sys.executable, "-m", "virtuoso_agent_bridge.clipboard", "--serve-json"]
             proc = subprocess.Popen(
                 clip_cmd,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 env=env,
-                start_new_session=True,
             )
             if proc.stdin is not None:
-                with suppress(OSError, ValueError):
-                    proc.stdin.write(encoded.encode("utf-8"))
-                    proc.stdin.close()
+                try:
+                    proc.stdin.write(line_bytes)
+                    proc.stdin.flush()
+                except (OSError, ValueError):
+                    self._clip_proc = proc
+                    self._stop_clipboard_owner()
+                    return
             self._clip_proc = proc
+            self._clip_display = eff_display
 
     def _process_clip_notifications(self) -> None:
         prefix = b"@@VA_CLIP_HTML:"
@@ -197,15 +297,13 @@ class VirtuosoPipeBridge:
 
     def poll_notifications(self) -> None:
         """Read non-eval async sidecar notifications when CIW pipe is idle."""
+        self._reap_clipboard_owner()
         if self._pipe_closed.is_set():
             return
         self._drain_rx_before_send()
 
     def close(self) -> None:
-        if self._clip_proc is not None and self._clip_proc.poll() is None:
-            with suppress(OSError):
-                self._clip_proc.terminate()
-            self._clip_proc = None
+        self._stop_clipboard_owner()
 
     def _extract_response(self, eval_id: str) -> Optional[tuple[str, str]]:
         """Extract ``(status, body)`` for ``eval_id`` from ``_rx_buf``, discarding stale data."""

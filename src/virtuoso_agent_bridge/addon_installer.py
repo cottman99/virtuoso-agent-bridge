@@ -98,16 +98,138 @@ def render_cdsinit_block(target_addon_dir: Path, *, python_exe: str | None = Non
     )
 
 
-def render_libmgr_block(target_addon_dir: Path) -> str:
-    """Render the managed ``cdsLibMgr.il`` include block."""
+def render_libmgr_block(
+    target_addon_dir: Path,
+    *,
+    libmgr_path: Path | None = None,
+    chain_csf: bool = True,
+) -> str:
+    """Render the managed ``cdsLibMgr.il`` include block with safe CSF chaining."""
     eff_file = _skill_escape(str((target_addon_dir / "cdsLibMgr.il").resolve()))
-    return "\n".join(
+    eff_self = _skill_escape(str((libmgr_path or default_libmgr_il_path()).resolve()))
+    lines = [BEGIN_MARKER]
+    if chain_csf:
+        lines.extend(
+            [
+                "; Preserve lower-priority site/PDK cdsLibMgr.il files under CSF lookup.",
+                "unless(boundp('_vabLibMgrChaining) && _vabLibMgrChaining",
+                "  let((_vabSelf _vabAddonLm _vabAll _vabSeenSelf",
+                "       _vabAfter _vabSite _vabInst _vabCands)",
+                "    _vabLibMgrChaining = t",
+                f'    _vabSelf = simplifyFilename("{eff_self}")',
+                f'    _vabAddonLm = simplifyFilename("{eff_file}")',
+                "    unless(boundp('_vabLoadedLibMgrPaths) && listp(_vabLoadedLibMgrPaths)",
+                "      _vabLoadedLibMgrPaths = list(_vabSelf _vabAddonLm)",
+                "    )",
+                "    _vabCands = '()",
+                "    if(isCallable('ddGetStartupAll) then",
+                '      _vabAll = car(errset(ddGetStartupAll("cdsLibMgr.il") nil))',
+                "      when(listp(_vabAll)",
+                "        _vabSeenSelf = nil",
+                "        _vabAfter = '()",
+                "        foreach(_vabP _vabAll",
+                "          let((_vabNorm)",
+                "            _vabNorm = simplifyFilename(_vabP)",
+                "            cond(",
+                "              (_vabNorm == _vabSelf _vabSeenSelf = t)",
+                "              (_vabSeenSelf && _vabNorm != _vabAddonLm",
+                "                _vabAfter = append(_vabAfter list(_vabNorm))",
+                "              )",
+                "            )",
+                "          )",
+                "        )",
+                "        _vabCands = if(_vabSeenSelf _vabAfter _vabAll)",
+                "      )",
+                "    else",
+                '      _vabSite = getShellEnvVar("CDS_SITE")',
+                '      _vabInst = getShellEnvVar("CDS_INST_DIR")',
+                "      when(stringp(_vabSite) && strlen(_vabSite) > 0",
+                "        _vabCands = append(_vabCands list(",
+                '          strcat(_vabSite "/cdsLibMgr.il")',
+                '          strcat(_vabSite "/share/cdssetup/cdsLibMgr.il")',
+                "        ))",
+                "      )",
+                "      when(stringp(_vabInst) && strlen(_vabInst) > 0",
+                "        _vabCands = append(_vabCands list(",
+                '          strcat(_vabInst "/tools/dfII/local/cdsLibMgr.il")',
+                '          strcat(_vabInst "/share/cdssetup/cdsLibMgr.il")',
+                "        ))",
+                "      )",
+                "    )",
+                "    foreach(_vabP _vabCands",
+                "      let((_vabNorm)",
+                "        _vabNorm = simplifyFilename(_vabP)",
+                "        when(_vabNorm != _vabSelf && _vabNorm != _vabAddonLm &&",
+                "             !member(_vabNorm _vabLoadedLibMgrPaths) && isFile(_vabNorm)",
+                "          _vabLoadedLibMgrPaths = cons(_vabNorm _vabLoadedLibMgrPaths)",
+                "          errset(load(_vabNorm) nil)",
+                "        )",
+                "      )",
+                "    )",
+                "    _vabLibMgrChaining = nil",
+                "  )",
+                ")",
+            ]
+        )
+    lines.extend(
         [
-            BEGIN_MARKER,
-            f'load("{eff_file}")',
+            f'when(isFile("{eff_file}") errset(load("{eff_file}") nil))',
             END_MARKER,
         ]
     )
+    return "\n".join(lines)
+
+
+def detect_workspace_shadowing(
+    *,
+    cdsinit_path: Path | None = None,
+    libmgr_path: Path | None = None,
+    cwd: Path | None = None,
+) -> dict[str, Any]:
+    """Detect whether local ``./.cdsinit`` or ``./cdsLibMgr.il`` shadows user hooks."""
+    eff_cwd = (Path(cwd) if cwd is not None else Path.cwd()).resolve()
+    eff_cdsinit = (cdsinit_path or default_cdsinit_path()).resolve()
+    eff_libmgr = (libmgr_path or default_libmgr_il_path()).resolve()
+
+    warnings: list[str] = []
+    cwd_cdsinit = eff_cwd / ".cdsinit"
+    cwd_cdsinit_shadows = False
+    if cwd_cdsinit.is_file() and cwd_cdsinit.resolve() != eff_cdsinit:
+        text = cwd_cdsinit.read_text(encoding="utf-8", errors="replace")
+        has_hook = (
+            BEGIN_MARKER in text
+            or "vab_init.il" in text
+            or "virtuoso_copy_for_ai.il" in text
+            or "~/.cdsinit" in text
+        )
+        if not has_hook:
+            cwd_cdsinit_shadows = True
+            warnings.append(
+                f"Workspace {cwd_cdsinit} shadows {eff_cdsinit} without loading vab_init.il"
+            )
+
+    cwd_libmgr = eff_cwd / "cdsLibMgr.il"
+    cwd_libmgr_shadows = False
+    if cwd_libmgr.is_file() and cwd_libmgr.resolve() != eff_libmgr:
+        text_lm = cwd_libmgr.read_text(encoding="utf-8", errors="replace")
+        has_lm_hook = (
+            BEGIN_MARKER in text_lm
+            or "vabEdaAgentMenu" in text_lm
+            or "ddGetStartupAll" in text_lm
+            or "VabLibMgrCopyCB" in text_lm
+        )
+        if not has_lm_hook:
+            cwd_libmgr_shadows = True
+            warnings.append(f"Workspace {cwd_libmgr} shadows {eff_libmgr} under Cadence CSF lookup")
+
+    return {
+        "cwd": str(eff_cwd),
+        "cwd_cdsinit": str(cwd_cdsinit) if cwd_cdsinit.is_file() else None,
+        "cwd_cdsinit_shadows": cwd_cdsinit_shadows,
+        "cwd_libmgr": str(cwd_libmgr) if cwd_libmgr.is_file() else None,
+        "cwd_libmgr_shadows": cwd_libmgr_shadows,
+        "warnings": warnings,
+    }
 
 
 def _upsert_marker_block(text: str, block: str) -> str:
@@ -245,7 +367,10 @@ def install_addon(
         existing_lm = (
             eff_libmgr.read_text(encoding="utf-8", errors="replace") if eff_libmgr.is_file() else ""
         )
-        updated_lm = _upsert_marker_block(existing_lm, render_libmgr_block(dest_addon))
+        updated_lm = _upsert_marker_block(
+            existing_lm,
+            render_libmgr_block(dest_addon, libmgr_path=eff_libmgr, chain_csf=True),
+        )
         eff_libmgr.parent.mkdir(parents=True, exist_ok=True)
         eff_libmgr.write_text(updated_lm, encoding="utf-8", newline="\n")
 
@@ -282,12 +407,18 @@ def uninstall_addon(
             cdsinit_removed = True
 
     libmgr_removed = False
+    libmgr_file_deleted = False
     if eff_libmgr.is_file():
         cleaned_lm, changed_lm = _remove_marker_block(
             eff_libmgr.read_text(encoding="utf-8", errors="replace")
         )
         if changed_lm:
-            eff_libmgr.write_text(cleaned_lm, encoding="utf-8", newline="\n")
+            if cleaned_lm.strip():
+                eff_libmgr.write_text(cleaned_lm, encoding="utf-8", newline="\n")
+            else:
+                # Never leave an empty ~/cdsLibMgr.il behind (it would still shadow site CSF files).
+                eff_libmgr.unlink()
+                libmgr_file_deleted = True
             libmgr_removed = True
 
     addon_removed = False
@@ -301,6 +432,7 @@ def uninstall_addon(
         "addon_removed": addon_removed,
         "cdsinit_block_removed": cdsinit_removed,
         "libmgr_block_removed": libmgr_removed,
+        "libmgr_file_deleted": libmgr_file_deleted,
     }
 
 
@@ -309,6 +441,7 @@ def addon_status(
     target_addon_dir: Path | None = None,
     cdsinit_path: Path | None = None,
     libmgr_path: Path | None = None,
+    cwd: Path | None = None,
 ) -> dict[str, Any]:
     """Inspect installed addon files and ``.cdsinit`` / ``cdsLibMgr.il`` marker state."""
     dest_addon = Path(target_addon_dir) if target_addon_dir is not None else addon_dir(ensure=False)
@@ -328,6 +461,12 @@ def addon_status(
         text_lm = eff_libmgr.read_text(encoding="utf-8", errors="replace")
         libmgr_hooked = BEGIN_MARKER in text_lm and END_MARKER in text_lm
 
+    shadowing = detect_workspace_shadowing(
+        cdsinit_path=eff_cdsinit,
+        libmgr_path=eff_libmgr,
+        cwd=cwd,
+    )
+
     return {
         "installed": dest_addon.is_dir() and not missing,
         "addon_dir": str(dest_addon),
@@ -337,4 +476,5 @@ def addon_status(
         "cdsinit_hooked": cdsinit_hooked,
         "libmgr_path": str(eff_libmgr),
         "libmgr_hooked": libmgr_hooked,
+        "shadowing": shadowing,
     }

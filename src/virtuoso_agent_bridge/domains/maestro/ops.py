@@ -27,10 +27,26 @@ def axl_session_setup_file_skill(session_name: str | None = None) -> str:
         else "or(axlGetWindowSession(hiGetCurrentWindow()) hiGetCurrentWindow()~>davSession)"
     )
     return (
-        "let((s sdb) "
+        "let((s sdb lib cell view ddObj baseDir cand) "
         f"s = {sess_expr} "
-        "sdb = when(s axlGetMainSetupDB(s)) "
-        "when(sdb axlGetSessionSetupDBFile(sdb)))"
+        "sdb = when(s car(errset(axlGetMainSetupDB(s) nil))) "
+        "lib = or(when(s && isCallable('axlGetSessionLibName) "
+        "car(errset(axlGetSessionLibName(s) nil))) "
+        "when(sdb && isCallable('axlGetSessionLibName) "
+        "car(errset(axlGetSessionLibName(sdb) nil)))) "
+        "cell = or(when(s && isCallable('axlGetSessionCellName) "
+        "car(errset(axlGetSessionCellName(s) nil))) "
+        "when(sdb && isCallable('axlGetSessionCellName) "
+        "car(errset(axlGetSessionCellName(sdb) nil)))) "
+        "view = or(when(s && isCallable('axlGetSessionViewName) "
+        "car(errset(axlGetSessionViewName(s) nil))) "
+        "when(sdb && isCallable('axlGetSessionViewName) "
+        "car(errset(axlGetSessionViewName(sdb) nil)))) "
+        "ddObj = when(lib && cell && view car(errset(ddGetObj(lib cell view) nil))) "
+        "baseDir = or(when(ddObj car(errset(ddGetObjReadPath(ddObj) nil))) "
+        "when(sdb && isCallable('axlGetSetupDBDir) car(errset(axlGetSetupDBDir(sdb) nil)))) "
+        'cand = when(stringp(baseDir) strcat(baseDir "/maestro.sdb")) '
+        "if(cand && isFile(cand) then cand else baseDir))"
     )
 
 
