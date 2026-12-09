@@ -583,14 +583,23 @@ class SkillSocketServer:
 
         if op == "active_window":
             skill = (
-                "let((w cv) w = hiGetCurrentWindow() cv = (if w w~>cellView nil) "
+                "let((w editCv winCv cv topCvStr instHier) "
+                "w = car(errset(hiGetCurrentWindow() nil)) "
+                "editCv = when(w car(errset(geGetEditCellView(w) nil))) "
+                "winCv = when(w or(car(errset(geGetWindowCellView(w) nil)) w~>cellView)) "
+                "cv = or(editCv winCv) "
+                "when(winCv && editCv && winCv != editCv "
+                'topCvStr = sprintf(nil "%s:%s:%s" winCv~>libName winCv~>cellName winCv~>viewName) '
+                "instHier = when(isCallable('geGetInstHier) car(errset(geGetInstHier(w) nil)))) "
                 'list(nil \'window (if w (sprintf nil "%L" w) nil) '
-                "'app (if w hiGetAppType(w) nil) "
+                "'app (if w car(errset(hiGetAppType(w) nil)) nil) "
                 "'viewType (if cv cv~>cellViewType nil) "
                 "'lib (if cv cv~>libName nil) "
                 "'cell (if cv cv~>cellName nil) "
                 "'view (if cv cv~>viewName nil) "
-                "'modified (if cv dbIsCellViewModified(cv) nil)))"
+                "'modified (if cv car(errset(dbIsCellViewModified(cv) nil)) nil) "
+                "'topCellView topCvStr "
+                "'instHier instHier))"
             )
             non_blocking = bool(req.get("non_blocking", False))
             timeout_sec = 2.0

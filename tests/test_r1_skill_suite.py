@@ -45,7 +45,7 @@ def test_r1_skill_menu_bindkey_ipc_and_guard_patterns() -> None:
     # Official Menu Builder ONLY registers "maskLayout" for "Navigator Canvas"
     # and ONLY "Navigator" for "schematic" / "schematicSymbol"
     assert 'mbRegisterAction("maskLayout" "vabCopyForAI"' in il_text
-    assert 'mbSetContextData("maskLayout" "vabCopyForAI" "Any" "Navigator Canvas"' in il_text
+    assert 'mbSetContextData("maskLayout" "vabCopyForAI" "Any None" "Navigator Canvas"' in il_text
     assert 'mbSetContextData("schematic" "vabCopyForAISchNav" "Any" "Navigator"' in il_text
     assert 'mbSetContextData("schematicSymbol" "vabCopyForAISymNav" "Any" "Navigator"' in il_text
     assert 'mbRegisterAction("maskLayoutXL"' not in il_text

@@ -478,7 +478,9 @@ class VirtuosoAdapter(Adapter):
             try:
                 resp = self._eval_on_session(
                     sess,
-                    "let((cv) cv = geGetWindowCellView(hiGetCurrentWindow()) "
+                    "let((w cv) w = car(errset(hiGetCurrentWindow() nil)) "
+                    "cv = when(w or(car(errset(geGetEditCellView(w) nil)) "
+                    "car(errset(geGetWindowCellView(w) nil)))) "
                     "list(when(cv cv~>libName) when(cv cv~>cellName) when(cv cv~>viewName) "
                     "mapcar(lambda((l) l~>name) ddGetLibList())))",
                     timeout_seconds=min(float(request.timeout_seconds or 10), 10.0),

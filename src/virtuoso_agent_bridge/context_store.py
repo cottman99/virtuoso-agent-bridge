@@ -298,6 +298,9 @@ def validate_context_ref(payload: Mapping[str, Any]) -> dict[str, Any]:
     }
     if payload.get("connection_id"):
         normalized["connection_id"] = str(payload["connection_id"])
+    raw_total = payload.get("total_selected")
+    if isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total >= 0:
+        normalized["total_selected"] = raw_total
     return normalized
 
 
@@ -376,6 +379,13 @@ def check_context_staleness(record: Mapping[str, Any]) -> dict[str, Any]:
     except (TypeError, ValueError):
         return {"stale": False, "reason": None, "recorded_mtime_ns": None, "current_mtime_ns": None}
 
+    path_is_dir = bool(revision.get("path_is_dir"))
+    raw_rev_path = revision.get("path")
+    rev_path_obj = (
+        Path(raw_rev_path.strip())
+        if isinstance(raw_rev_path, str) and raw_rev_path.strip()
+        else None
+    )
     candidate_paths: list[Path] = []
     for raw in (revision.get("path"), revision.get("file"), record.get("workspace_or_project")):
         if isinstance(raw, str) and raw.strip():
@@ -383,10 +393,32 @@ def check_context_staleness(record: Mapping[str, Any]) -> dict[str, Any]:
     for candidate in candidate_paths:
         target = candidate
         if target.is_dir():
+            if path_is_dir and rev_path_obj is not None and candidate == rev_path_obj:
+                try:
+                    cur_ns = target.stat().st_mtime_ns
+                except OSError:
+                    continue
+                if recorded_ns % 1_000_000_000 == 0:
+                    is_stale = (cur_ns // 1_000_000_000) != (recorded_ns // 1_000_000_000)
+                else:
+                    is_stale = cur_ns != recorded_ns
+                return {
+                    "stale": is_stale,
+                    "reason": "mtime_changed" if is_stale else None,
+                    "recorded_mtime_ns": recorded_ns,
+                    "current_mtime_ns": cur_ns,
+                    "checked_path": str(target),
+                }
             for oa_file in ("sch.oa", "layout.oa", "symbol.oa", "maestro.sdb"):
                 if (target / oa_file).is_file():
                     target = target / oa_file
                     break
+            else:
+                for ext_pat in ("*.oa", "*.sdb"):
+                    matched = sorted(target.glob(ext_pat))
+                    if matched and matched[0].is_file():
+                        target = matched[0]
+                        break
         if target.is_file():
             try:
                 cur_ns = target.stat().st_mtime_ns

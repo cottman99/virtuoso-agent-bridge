@@ -187,7 +187,7 @@ Virtuoso Agent Bridge implements all 13 canonical **Protocol v2** operations beh
 
 <details>
 <summary><strong>2. Why does the UDS daemon run under system <code>/usr/bin/python3</code> instead of Cadence's Python?</strong></summary>
-<p>Cadence's runtime environment sets <code>LD_LIBRARY_PATH</code> to internal shared libraries that often break external Python environments. <code>virtuoso-agent-bridge</code> vendors its pure-stdlib socket &amp; X11 clipboard modules directly inside <code>~/.virtuoso-agent/addon/</code> and spawns <code>/usr/bin/env -u LD_LIBRARY_PATH -u LD_PRELOAD /usr/bin/python3 -u ...</code> so the sidecar starts cleanly in <code>&lt; 100 ms</code> on any RHEL/Rocky/Ubuntu EDA server with Python 3.9+.</p>
+<p>Cadence's runtime environment sets <code>LD_LIBRARY_PATH</code>, <code>PYTHONPATH</code>, or <code>PYTHONHOME</code> to internal paths that often break external Python environments. <code>virtuoso-agent-bridge</code> vendors its pure-stdlib socket &amp; X11 clipboard modules directly inside <code>~/.virtuoso-agent/addon/</code> and spawns <code>/usr/bin/env -u LD_LIBRARY_PATH -u LD_PRELOAD -u PYTHONPATH -u PYTHONHOME /usr/bin/python3 -I -u ...</code> so the sidecar starts cleanly in <code>&lt; 100 ms</code> on any RHEL/Rocky/Ubuntu EDA server with Python 3.9+.</p>
 </details>
 
 <details>
