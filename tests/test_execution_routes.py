@@ -1,6 +1,5 @@
 """Real execution routes must run a solver rather than only stage input."""
 
-
 import pytest
 from eda_bridge_runtime.errors import ExecutionError
 from eda_bridge_runtime.protocol import RequestEnvelope
