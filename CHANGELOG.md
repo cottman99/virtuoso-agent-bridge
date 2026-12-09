@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0a2 - 2026-12-09
+
+- **Eliminate fake-success `eda.copy_solve` & wire `executor_ref`**: Route `executor_ref="spectre"|"ocean"` to real `SpectreRunner` / `run_ocean_script` execution and raise explicit `unsupported_execution` instead of writing `solve_task.il` without running a solver.
+- **Fix `branch_name` context binding & conflict/dirty guards**: Conflict-fail on existing branch cellviews, refuse silent disk-copy on dirty source cellviews, verify edit-context binding before executing SKILL, and preserve failed branches instead of auto-deleting.
+- **Retire in-place programmatic rollback & add 3-mode `save_policy`**: Support single-cellview `auto_save`, report `source_disk_state` / `target_dirty` / `save_result` / `partial_mutation_possible`, and depend on `eda-bridge-runtime>=0.6.0a2,<0.7`.
+
 ## 0.6.0a1 - 2026-12-06
 
 Initial public pre-release of **Virtuoso Agent Bridge** implementing **EDA Bridge Runtime Protocol v2** (`eda-bridge.protocol/v2`) for **Cadence Virtuoso IC25.1 & IC6.1.8**.

@@ -1,10 +1,11 @@
-"""Tests for Exec Lane session routing and the honest rollback state machine."""
+"""Tests for Exec Lane routing, explicit saving, and preserved failure scenes."""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
 
+import pytest
 from eda_bridge_runtime.ledger import ExecutionLedger
 from eda_bridge_runtime.protocol import RequestEnvelope
 from eda_bridge_runtime.runtime import Runtime
@@ -23,22 +24,34 @@ class _FakeVirtuosoState:
         self.modal_open = modal_open
         self.branches: set[str] = set()
         self.calls: list[str] = []
+        self.save_fails = False
+        self.bind_fails = False
 
     def eval(self, skill: str, _timeout: float, _req: dict) -> str:
         self.calls.append(skill)
-        if "dbIsCellViewModified" in skill:
+        if "dbIsCellViewModified" in skill and "dbCopyCellView" not in skill:
             mod_tok = "t" if self.modified else "nil"
             form_tok = "t" if self.modal_open else "nil"
             return f'("{self.lib}" "{self.cell}" "{self.view}" {mod_tok} {form_tok})'
-        if "dbReopen" in skill or "dbRefreshCellView" in skill:
+        if "dbCopyCellView" in skill:
+            if "amp_branch" in self.branches:
+                return '"branch_exists"'
+            self.branches.add("amp_branch")
+            return '"created"'
+        if "deOpenCellView" in skill:
+            if not self.bind_fails:
+                self.cell = "amp_branch"
+            return "t"
+        if "dbSave(cv)" in skill:
+            if self.save_fails:
+                return "nil"
             self.modified = False
             return "t"
-        if "dbCopyCellView" in skill:
-            self.branches.add("amp_branch")
-            return f'("{self.lib}" "amp_branch" "{self.view}")'
-        if "ddDeleteObj" in skill:
-            self.branches.discard("amp_branch")
-            return "t"
+        if "cv = geGetEditCellView()" in skill:
+            return f'("{self.lib}" "{self.cell}" "{self.view}")'
+        if "mutate_error" in skill:
+            self.modified = True
+            raise RuntimeError("User code failed")
         if "mutate_ok" in skill:
             self.modified = True
             return '"patched"'
@@ -83,167 +96,113 @@ def _setup_env(tmp_path: Path, state: _FakeVirtuosoState):
     return srv, runtime, pid, sdir, cdir
 
 
-def test_clean_pre_state_uses_revert_unsaved_and_prevents_double_rollback(tmp_path: Path) -> None:
-    state = _FakeVirtuosoState(pre_modified=False)
-    srv, runtime, _, _, _ = _setup_env(tmp_path, state)
+def execute_patch(runtime, **payload):
+    return runtime.execute(
+        RequestEnvelope(
+            operation="eda.live_patch",
+            idempotency_key="patch",
+            target={"eda": "virtuoso", "design_or_cellview": "demoLib:amp:schematic"},
+            payload={"code": "(mutate_ok)", **payload},
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "policy,save_fails,expected",
+    [
+        ("user_approval", False, "not_saved"),
+        ("agent_decided", False, "not_saved"),
+        ("auto_save", False, "saved"),
+        ("auto_save", True, "failed"),
+    ],
+)
+def test_save_policies(tmp_path, policy, save_fails, expected):
+    state = _FakeVirtuosoState()
+    state.save_fails = save_fails
+    srv, runtime, *_ = _setup_env(tmp_path, state)
     try:
-        patch_resp = runtime.execute(
-            RequestEnvelope(
-                operation="eda.live_patch",
-                target={"eda": "virtuoso", "design_or_cellview": "demoLib:amp:schematic"},
-                payload={"code": "(mutate_ok)", "validate_code": "(validate_ok)"},
-                idempotency_key="idem_clean_1",
-            )
-        )
-        assert patch_resp.ok is True
-        assert patch_resp.data["rollback_mode"] == "revert_unsaved"
-        assert patch_resp.data["pre_modified"] is False
-        assert patch_resp.data["post_modified"] is True
-        patch_id = patch_resp.data["patch_id"]
-
-        rb_resp = runtime.execute(
-            RequestEnvelope(
-                operation="eda.rollback",
-                target={"eda": "virtuoso"},
-                payload={"patch_id": patch_id},
-                idempotency_key="idem_clean_rb_1",
-            )
-        )
-        assert rb_resp.ok is True
-        assert rb_resp.data["rolled_back"] is True
-        assert rb_resp.data["rollback_mode"] == "revert_unsaved"
-        assert rb_resp.data["state"] == "rolled_back"
-        assert state.modified is False
-        assert any(
-            'ddGetObj("demoLib")' in call and "dbFindOpenCellView(libObj" in call
-            for call in state.calls
-        )
-
-        # Second rollback attempt honestly reports already rolled back
-        rb_again = runtime.execute(
-            RequestEnvelope(
-                operation="eda.rollback",
-                target={"eda": "virtuoso"},
-                payload={"patch_id": patch_id},
-                idempotency_key="idem_clean_rb_2",
-            )
-        )
-        assert rb_again.ok is True
-        assert rb_again.data["rolled_back"] is False
-        assert rb_again.data["already_rolled_back"] is True
+        resp = execute_patch(runtime, save_policy=policy, validate_code="(validate_ok)")
+        assert resp.ok, resp.error
+        assert resp.data["save_result"] == expected
+        assert resp.data["save_policy"] == policy
+        assert resp.data["target_dirty"] is (expected != "saved")
+        assert resp.data["source_disk_state"] == "unknown"
+        assert state.calls.count("(mutate_ok)") == 1
+        assert sum("dbSave(cv)" in c for c in state.calls) == (policy == "auto_save")
     finally:
         srv.close()
 
 
-def test_dirty_pre_state_honestly_reports_manual_undo_and_refuses_destructive_refresh(
-    tmp_path: Path,
-) -> None:
-    state = _FakeVirtuosoState(pre_modified=True)
-    srv, runtime, _, _, _ = _setup_env(tmp_path, state)
+@pytest.mark.parametrize(
+    "branch,code,validate",
+    [
+        (None, "(mutate_ok)", "(validate_fail)"),
+        ("amp_branch", "(mutate_ok)", "(validate_fail)"),
+        (None, "(mutate_error)", None),
+    ],
+)
+def test_failures_preserve_scene(tmp_path, branch, code, validate):
+    state = _FakeVirtuosoState()
+    srv, runtime, *_ = _setup_env(tmp_path, state)
     try:
-        patch_resp = runtime.execute(
-            RequestEnvelope(
-                operation="eda.live_patch",
-                target={"eda": "virtuoso", "design_or_cellview": "demoLib:amp:schematic"},
-                payload={"code": "(mutate_ok)"},
-                idempotency_key="idem_dirty_1",
-            )
+        resp = execute_patch(
+            runtime, branch_name=branch, code=code, validate_code=validate, save_policy="auto_save"
         )
-        assert patch_resp.ok is True
-        assert patch_resp.data["rollback_mode"] == "manual_undo"
-        assert "rollback_warning" in patch_resp.data
-
-        rb_resp = runtime.execute(
-            RequestEnvelope(
-                operation="eda.rollback",
-                target={"eda": "virtuoso"},
-                payload={"patch_id": patch_resp.data["patch_id"]},
-                idempotency_key="idem_dirty_rb_1",
-            )
+        assert not resp.ok
+        assert resp.error["details"]["evidence"]["partial_mutation_possible"] is True
+        assert (
+            resp.error["details"]["evidence"]["cellview"] == f"demoLib:{branch or 'amp'}:schematic"
         )
-        assert rb_resp.ok is True
-        assert rb_resp.data["rolled_back"] is False
-        assert rb_resp.data["rollback_mode"] == "manual_undo"
-        assert rb_resp.data["state"] == "requires_manual_undo"
-        assert not any("dbRefreshCellView" in c for c in state.calls)
+        assert state.modified
+        assert not any(
+            "ddDeleteObj" in c or "dbRefreshCellView" in c or "dbSave(" in c for c in state.calls
+        )
+        if branch:
+            assert branch in state.branches
+            assert state.cell == branch
     finally:
         srv.close()
 
 
-def test_saved_after_patch_is_detected_honestly_before_rollback(tmp_path: Path) -> None:
-    state = _FakeVirtuosoState(pre_modified=False)
-    srv, runtime, _, _, _ = _setup_env(tmp_path, state)
+@pytest.mark.parametrize(
+    "condition,error",
+    [
+        ("exists", "branch_exists"),
+        ("dirty", "dirty_source_branch"),
+        ("binding", "target_binding_failed"),
+    ],
+)
+def test_branch_admission_and_binding(tmp_path, condition, error):
+    state = _FakeVirtuosoState(pre_modified=condition == "dirty")
+    if condition == "exists":
+        state.branches.add("amp_branch")
+    state.bind_fails = condition == "binding"
+    srv, runtime, *_ = _setup_env(tmp_path, state)
     try:
-        patch_resp = runtime.execute(
-            RequestEnvelope(
-                operation="eda.live_patch",
-                target={"eda": "virtuoso", "design_or_cellview": "demoLib:amp:schematic"},
-                payload={"code": "(mutate_ok)"},
-                idempotency_key="idem_saved_1",
-            )
-        )
-        assert patch_resp.data["rollback_mode"] == "revert_unsaved"
-        # Simulate user saving externally in Virtuoso
-        state.modified = False
-
-        rb_resp = runtime.execute(
-            RequestEnvelope(
-                operation="eda.rollback",
-                target={"eda": "virtuoso"},
-                payload={"patch_id": patch_resp.data["patch_id"]},
-                idempotency_key="idem_saved_rb_1",
-            )
-        )
-        assert rb_resp.ok is True
-        assert rb_resp.data["rolled_back"] is False
-        assert rb_resp.data["rollback_mode"] == "already_saved"
-        assert rb_resp.data["state"] == "saved_by_user"
+        resp = execute_patch(runtime, branch_name="amp_branch")
+        assert not resp.ok
+        assert resp.error["code"] == error
+        assert "(mutate_ok)" not in state.calls
+        assert not any("dbSave(" in c for c in state.calls)
+        if condition == "binding":
+            assert resp.error["details"]["evidence"]["branch_created"] is True
+            assert "amp_branch" in state.branches
     finally:
         srv.close()
 
 
-def test_branch_patch_and_delete_branch_rollback_plus_validation_revert(tmp_path: Path) -> None:
-    state = _FakeVirtuosoState(pre_modified=False)
-    srv, runtime, _, _, _ = _setup_env(tmp_path, state)
+def test_rollback_retired_without_session_access(tmp_path):
+    state = _FakeVirtuosoState()
+    srv, runtime, *_ = _setup_env(tmp_path, state)
     try:
-        branch_resp = runtime.execute(
+        resp = runtime.execute(
             RequestEnvelope(
-                operation="eda.live_patch",
-                target={"eda": "virtuoso", "design_or_cellview": "demoLib:amp:schematic"},
-                payload={"code": "(mutate_ok)", "branch_name": "amp_branch"},
-                idempotency_key="idem_branch_1",
+                operation="eda.rollback", idempotency_key="rollback", target={"eda": "virtuoso"}
             )
         )
-        assert branch_resp.ok is True
-        assert branch_resp.data["rollback_mode"] == "delete_branch"
-        assert "amp_branch" in state.branches
-
-        rb_resp = runtime.execute(
-            RequestEnvelope(
-                operation="eda.rollback",
-                target={"eda": "virtuoso"},
-                payload={"patch_id": branch_resp.data["patch_id"]},
-                idempotency_key="idem_branch_rb_1",
-            )
-        )
-        assert rb_resp.ok is True
-        assert rb_resp.data["rolled_back"] is True
-        assert rb_resp.data["rollback_mode"] == "delete_branch"
-        assert "amp_branch" not in state.branches
-
-        # Failed validate_code triggers automatic revert on clean cellview
-        state.modified = False
-        fail_resp = runtime.execute(
-            RequestEnvelope(
-                operation="eda.live_patch",
-                target={"eda": "virtuoso", "design_or_cellview": "demoLib:amp:schematic"},
-                payload={"code": "(mutate_ok)", "validate_code": "(validate_fail)"},
-                idempotency_key="idem_val_fail_1",
-            )
-        )
-        assert fail_resp.ok is False
-        assert fail_resp.error["code"] == "validation_failed"
-        assert state.modified is False
+        assert not resp.ok
+        assert resp.error["code"] == "unsupported_operation"
+        assert not state.calls
     finally:
         srv.close()
 

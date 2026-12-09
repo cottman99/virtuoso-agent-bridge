@@ -53,7 +53,6 @@ from .paths import (
     sessions_dir,
 )
 from .skill.codec import decode_skill_output
-from .skill.ops import delete_branch_cellview, revert_cellview_unsaved
 from .spectre.runner import SpectreRunner, run_ocean_script
 from .transport.unix_socket import (
     BridgeTimeoutError,
@@ -85,10 +84,10 @@ _PROMPT_HINT = (
     "[Virtuoso@...](eda://c/<id>) or [Maestro@...](eda://c/<id>) refs via context.get "
     "and inspect SKILL docs with docs.* first (zero CIW round-trip); use eda.inspect for "
     "read-only SKILL or domain inspection, eda.run(mode='live') / eda.live_patch for "
-    "in-memory live edits without auto-dbSave (honest 3-way rollback: revert_unsaved via "
-    "dbReopen('r') with dbRefreshCellView fallback, manual_undo when already dirty, or "
-    "delete_branch when branch_name is given), and eda.run(mode='copy_solve' | 'background') "
-    "for Spectre/OCEAN background or isolated runs."
+    "live edits with save_policy=user_approval (default), agent_decided (no automatic save), "
+    "or auto_save (save only after successful validation). Programmatic rollback is retired. "
+    "Use eda.run(mode='copy_solve' | 'background') with executor_ref='spectre' or 'ocean' "
+    "and code for real simulation execution (solver remains an alias)."
 )
 
 
@@ -106,23 +105,6 @@ def _skill_find_open_cv(lib: str, cell: str, view: str) -> str:
     return (
         f"let((libObj) libObj = ddGetObj({_skill_quote(lib)}) "
         f"when(libObj dbFindOpenCellView(libObj {_skill_quote(cell)} {_skill_quote(view)})))"
-    )
-
-
-def _skill_revert_cv_expr(lib: str | None, cell: str | None, view: str | None) -> str:
-    """Build modal-free revert SKILL via ``dbReopen(cv \"r\")`` + ``dbRefreshCellView``."""
-    if lib and cell and view:
-        return revert_cellview_unsaved(lib, cell, view)
-    return (
-        "let((cv origMode ok) "
-        "cv = or(geGetEditCellView() geGetWindowCellView(hiGetCurrentWindow())) "
-        "if(cv then "
-        "origMode = cv~>mode "
-        'errset(dbReopen(cv "r") t) '
-        "ok = car(errset(dbRefreshCellView(cv) t)) "
-        'when(ok && member(origMode \'("a" "w")) errset(dbReopen(cv "a") t)) '
-        "when(hiGetCurrentWindow() errset(hiRedraw(hiGetCurrentWindow()) nil)) "
-        "(if ok t nil) else t))"
     )
 
 
@@ -237,9 +219,9 @@ class VirtuosoAdapter(Adapter):
             "editors": ["schematic", "symbol", "layout", "maestro", "viva"],
             "operations": sorted(_OPERATIONS),
             "fast_ops": list(FAST_OPS_LIST),
-            "live_patch_rollback": ["revert_unsaved", "manual_undo", "delete_branch"],
+            "live_patch_rollback": [],
             "supports_docs": True,
-            "supports_rollback": True,
+            "supports_rollback": False,
             "supports_copy_solve": True,
             "supports_background": True,
         }
@@ -408,7 +390,7 @@ class VirtuosoAdapter(Adapter):
             ) from exc
 
     # ------------------------------------------------------------------
-    # Patch Ledger (Honest Rollback State Machine)
+    # Patch Ledger (Execution Observations)
     # ------------------------------------------------------------------
 
     def _load_patches(self) -> dict[str, Any]:
@@ -468,7 +450,7 @@ class VirtuosoAdapter(Adapter):
             "sessions": sessions,
             "capabilities": sorted(ALL_BRIDGE_OPS),
             "supports_docs": True,
-            "supports_rollback": True,
+            "supports_rollback": False,
             "supports_copy_solve": True,
             "supports_background": True,
             "prompt_hint": _PROMPT_HINT,
@@ -827,11 +809,10 @@ class VirtuosoAdapter(Adapter):
         view: str | None,
         *,
         timeout_seconds: float,
-    ) -> tuple[str | None, str | None, str | None, bool]:
+    ) -> tuple[str | None, str | None, str | None, bool | None]:
         if lib and cell and view:
             probe_skill = (
                 f"let((cv) cv = {_skill_find_open_cv(lib, cell, view)} "
-                "unless(cv cv = geGetWindowCellView(hiGetCurrentWindow())) "
                 "list(when(cv cv~>libName) when(cv cv~>cellName) when(cv cv~>viewName) "
                 "if(cv && dbIsCellViewModified(cv) t nil) "
                 "when(hiGetCurrentForm() t)))"
@@ -854,12 +835,12 @@ class VirtuosoAdapter(Adapter):
             )
         if isinstance(decoded, list) and len(decoded) >= 4:
             return (
-                str(decoded[0]) if decoded[0] else lib,
-                str(decoded[1]) if decoded[1] else cell,
-                str(decoded[2]) if decoded[2] else view,
-                bool(decoded[3] is True),
+                str(decoded[0]) if decoded[0] else None,
+                str(decoded[1]) if decoded[1] else None,
+                str(decoded[2]) if decoded[2] else None,
+                (decoded[3] is True) if all(decoded[:3]) else None,
             )
-        return (lib, cell, view, False)
+        return (lib, cell, view, None)
 
     def _execute_eda_live_patch(
         self, request: RequestEnvelope, context: AdapterContext
@@ -907,266 +888,201 @@ class VirtuosoAdapter(Adapter):
             timeout_seconds=min(15.0, timeout),
         )
 
-        effective_cell = cell
+        save_policy = payload.get("save_policy", "user_approval")
+        if save_policy not in ("user_approval", "agent_decided", "auto_save"):
+            raise ValueError("save_policy must be user_approval, agent_decided, or auto_save")
+
+        def disk_snapshot() -> tuple[Any, ...] | None:
+            if not isinstance(ctx_record, Mapping):
+                return None
+            state = check_context_staleness(ctx_record)
+            if state.get("current_mtime_ns") is not None:
+                return (state.get("checked_path"), state["current_mtime_ns"])
+            if state.get("reason") == "target_path_missing":
+                return (state.get("checked_path"), "missing")
+            return None
+
+        disk_before = disk_snapshot()
+        effective_cell = branch_name or cell
+        cellview = f"{lib}:{effective_cell}:{view}" if lib and effective_cell and view else None
+        branch_created = False
+        save_result = "not_saved"
+
+        def observations() -> dict[str, Any]:
+            disk_after = disk_snapshot()
+            dirty = None
+            try:
+                observed = self._probe_cellview_state(
+                    sess, lib, effective_cell, view, timeout_seconds=min(15.0, timeout)
+                )
+                if observed[:3] == (lib, effective_cell, view):
+                    dirty = observed[3]
+            except Exception:
+                pass
+            return {
+                "save_policy": save_policy,
+                "source_disk_state": (
+                    "unknown"
+                    if disk_before is None or disk_after is None
+                    else "unchanged"
+                    if disk_before == disk_after
+                    else "changed"
+                ),
+                "target_dirty": dirty,
+                "post_modified": dirty,
+                "save_result": save_result,
+            }
+
+        def verify_binding() -> None:
+            resp = self._eval_on_session(
+                sess,
+                "let((cv) cv = geGetEditCellView() "
+                "list(when(cv cv~>libName) when(cv cv~>cellName) when(cv cv~>viewName)))",
+                timeout_seconds=min(15.0, timeout),
+            )
+            actual = decode_skill_output(str(resp.get("result") or ""))
+            if not cellview or actual != [lib, effective_cell, view]:
+                raise ExecutionError(
+                    "target_binding_failed",
+                    "Edit cellview does not match target",
+                    evidence={"actual_cellview": actual},
+                )
+
         if branch_name:
             if not (lib and cell and view):
                 raise ExecutionError(
-                    "cellview_unresolved",
-                    "branch_name requires an identifiable source cellview (lib:cell:view)",
+                    "cellview_unresolved", "branch_name requires a source cellview"
                 )
-            branch_skill = (
-                f"let((src dst) src = dbOpenCellViewByType({_skill_quote(lib)} "
-                f'{_skill_quote(cell)} {_skill_quote(view)} "" "r") '
-                f'unless(src error("Cannot open source cellview")) '
-                f"dst = dbCopyCellView(src {_skill_quote(lib)} {_skill_quote(branch_name)} "
-                f"{_skill_quote(view)} nil nil t) "
-                "when(dst dbSave(dst)) list(dst~>libName dst~>cellName dst~>viewName))"
-            )
-            self._eval_on_session(sess, branch_skill, timeout_seconds=min(30.0, timeout))
-            effective_cell = branch_name
-
-        # Never auto-save live edits; user owns dbSave().
-        patch_resp = self._eval_on_session(sess, code, timeout_seconds=timeout)
-        raw_out = str(patch_resp.get("result") or "")
-        decoded_out = decode_skill_output(raw_out)
-
-        validate_code = payload.get("validate_code")
-        val_decoded: Any = None
-        if isinstance(validate_code, str) and validate_code.strip():
-            val_resp = self._eval_on_session(sess, validate_code, timeout_seconds=timeout)
-            val_decoded = decode_skill_output(str(val_resp.get("result") or ""))
-            if val_decoded in (None, False) or (
-                isinstance(val_decoded, dict) and val_decoded.get("ok") is False
-            ):
-                # Attempt clean rollback before failing
-                if branch_name and lib and view:
-                    with suppress(Exception):
-                        self._eval_on_session(
-                            sess,
-                            f"ddDeleteObj(ddGetObj({_skill_quote(lib)} "
-                            f"{_skill_quote(branch_name)} {_skill_quote(view)}))",
-                            timeout_seconds=15.0,
-                        )
-                elif not pre_modified and lib and cell and view:
-                    with suppress(Exception):
-                        self._eval_on_session(
-                            sess,
-                            _skill_revert_cv_expr(lib, cell, view),
-                            timeout_seconds=15.0,
-                        )
+            if pre_modified is not False:
                 raise ExecutionError(
-                    "validation_failed",
-                    f"Virtuoso live_patch validation failed: {val_decoded!r}",
-                    phase="validation",
+                    "dirty_source_branch", "Source must be known clean before branching"
                 )
-
-        _, _, _, post_modified = self._probe_cellview_state(
-            sess,
-            lib,
-            effective_cell,
-            view,
-            timeout_seconds=min(15.0, timeout),
-        )
-
-        rollback_warning: str | None = None
-        if branch_name:
-            rollback_mode = "delete_branch"
-            rollback_scope = "atomic_branch"
-        elif not pre_modified:
-            rollback_mode = "revert_unsaved"
-            rollback_scope = "cellview_refresh"
-        else:
-            rollback_mode = "manual_undo"
-            rollback_scope = "user_manual_undo"
-            rollback_warning = (
-                "Target cellview already had unsaved modifications prior to live_patch; "
-                "automated dbRefreshCellView is disabled to protect earlier user edits. "
-                "Use hiUndo() in Virtuoso CIW to revert."
+            args = f"{_skill_quote(lib)} {_skill_quote(branch_name)} {_skill_quote(view)}"
+            branch_skill = (
+                f'let((src dst) if(ddGetObj({args}) then "branch_exists" else '
+                f"src = {_skill_find_open_cv(lib, cell, view)} "
+                f"unless(src src = dbOpenCellViewByType({_skill_quote(lib)} "
+                f'{_skill_quote(cell)} {_skill_quote(view)} "" "r")) '
+                'unless(src error("Cannot open source cellview")) '
+                'if(dbIsCellViewModified(src) then "dirty_source_branch" else '
+                f"dst = dbCopyCellView(src {args} nil nil nil) "
+                'if(dst then "created" else "copy_failed"))))'
             )
+            copied = self._eval_on_session(sess, branch_skill, timeout_seconds=min(30.0, timeout))
+            outcome = decode_skill_output(str(copied.get("result") or ""))
+            if outcome in ("branch_exists", "dirty_source_branch"):
+                raise ExecutionError(
+                    outcome, "Branch creation refused", evidence={"cellview": cellview}
+                )
+            if outcome != "created":
+                raise ExecutionError(
+                    "branch_copy_failed",
+                    "Branch creation was not confirmed",
+                    evidence={"cellview": cellview, "branch_created": "unknown"},
+                )
+            branch_created = True
+            try:
+                self._eval_on_session(
+                    sess,
+                    f'let((win) win = deOpenCellView({args} "" nil "a") '
+                    'unless(win error("Cannot open branch editor")) hiSetCurrentWindow(win))',
+                    timeout_seconds=min(30.0, timeout),
+                )
+                verify_binding()
+            except Exception as exc:
+                raise ExecutionError(
+                    "target_binding_failed",
+                    "Branch created but edit context binding failed",
+                    evidence={
+                        "cellview": cellview,
+                        "branch_created": True,
+                        "partial_mutation_possible": False,
+                        "detail": str(exc),
+                        **observations(),
+                    },
+                ) from exc
 
-        patches = self._load_patches()
-        patches[patch_id] = {
-            "patch_id": patch_id,
-            "state": "applied",
-            "session": {"pid": sess.get("pid"), "sock": sess.get("sock")},
-            "library": lib,
-            "cell": effective_cell,
-            "source_cell": cell,
-            "view": view,
-            "branch_name": branch_name,
-            "pre_modified": pre_modified,
-            "post_modified": post_modified,
-            "rollback_mode": rollback_mode,
-            "rollback_scope": rollback_scope,
-            "created_at": _utc_now(),
-        }
-        self._save_patches(patches)
+        try:
+            patch_resp = self._eval_on_session(sess, code, timeout_seconds=timeout)
+            raw_out = str(patch_resp.get("result") or "")
+            decoded_out = decode_skill_output(raw_out)
+            validate_code = payload.get("validate_code")
+            val_decoded: Any = None
+            if isinstance(validate_code, str) and validate_code.strip():
+                val_resp = self._eval_on_session(sess, validate_code, timeout_seconds=timeout)
+                val_decoded = decode_skill_output(str(val_resp.get("result") or ""))
+                if val_decoded in (None, False) or (
+                    isinstance(val_decoded, dict) and val_decoded.get("ok") is False
+                ):
+                    raise ExecutionError(
+                        "validation_failed",
+                        f"Virtuoso live_patch validation failed: {val_decoded!r}",
+                        phase="validation",
+                    )
+        except Exception as exc:
+            evidence = {
+                "partial_mutation_possible": True,
+                "cellview": cellview,
+                "branch_created": branch_created,
+                **observations(),
+            }
+            if isinstance(exc, ExecutionError):
+                exc.evidence.update(evidence)
+                raise
+            raise ExecutionError("live_patch_failed", str(exc), evidence=evidence) from exc
 
-        data: dict[str, Any] = {
+        save_error = None
+        if save_policy == "auto_save":
+            try:
+                verify_binding()
+                # Re-check in the same evaluation as dbSave to avoid saving a drifted target.
+                saved = self._eval_on_session(
+                    sess,
+                    "let((cv) cv = geGetEditCellView() "
+                    f"if(cv && cv~>libName == {_skill_quote(lib)} "
+                    f"&& cv~>cellName == {_skill_quote(effective_cell)} "
+                    f"&& cv~>viewName == {_skill_quote(view)} then dbSave(cv) else nil))",
+                    timeout_seconds=timeout,
+                )
+                save_result = (
+                    "saved"
+                    if decode_skill_output(str(saved.get("result") or "")) is True
+                    else "failed"
+                )
+            except Exception as exc:
+                save_result = "failed"
+                save_error = str(exc)
+
+        data = {
             "patch_id": patch_id,
-            "rollback_mode": rollback_mode,
-            "rollback_scope": rollback_scope,
             "pre_modified": pre_modified,
-            "post_modified": post_modified,
+            **observations(),
             "stdout": "",
             "stderr": "",
             "raw": raw_out,
             "result": decoded_out,
             "validation_result": val_decoded,
-            "cellview": (
-                f"{lib}:{effective_cell}:{view}" if (lib and effective_cell and view) else None
-            ),
+            "cellview": cellview,
+            "branch_name": branch_name,
+            "branch_created": branch_created,
             "session": {"pid": sess.get("pid"), "sock": sess.get("sock")},
             "elapsed_ms": patch_resp.get("elapsed_ms"),
         }
-        if rollback_warning:
-            data["rollback_warning"] = rollback_warning
-        if branch_name:
-            data["branch_name"] = branch_name
+        if save_error:
+            data["save_error"] = save_error
+        patches = self._load_patches()
+        patches[patch_id] = {**data, "state": "applied", "created_at": _utc_now()}
+        self._save_patches(patches)
         return AdapterResult(status="completed", result=data)
 
     def _execute_eda_rollback(
         self, request: RequestEnvelope, context: AdapterContext
     ) -> AdapterResult:
-        del context
-        payload = request.payload or {}
-        patch_id = str(payload.get("patch_id") or "").strip()
-        if not patch_id:
-            raise ValueError("eda.rollback requires payload.patch_id")
-
-        patches = self._load_patches()
-        record = patches.get(patch_id)
-        if not isinstance(record, dict):
-            raise ExecutionError(
-                "patch_not_found",
-                f"No live_patch record found for patch_id={patch_id!r}",
-            )
-
-        rb_mode = str(record.get("rollback_mode") or "none")
-        state = str(record.get("state") or "applied")
-        if state == "rolled_back":
-            return AdapterResult(
-                status="completed",
-                result={
-                    "patch_id": patch_id,
-                    "rolled_back": False,
-                    "already_rolled_back": True,
-                    "rollback_mode": rb_mode,
-                    "state": "rolled_back",
-                    "detail": f"Patch {patch_id!r} was already rolled back.",
-                },
-            )
-
-        if rb_mode == "manual_undo":
-            record["state"] = "requires_manual_undo"
-            patches[patch_id] = record
-            self._save_patches(patches)
-            return AdapterResult(
-                status="completed",
-                result={
-                    "patch_id": patch_id,
-                    "rolled_back": False,
-                    "rollback_mode": "manual_undo",
-                    "state": "requires_manual_undo",
-                    "detail": (
-                        "Target cellview had unsaved edits prior to live_patch; refusing "
-                        "destructive dbRefreshCellView to preserve user work. Run hiUndo() in CIW."
-                    ),
-                },
-            )
-
-        target = self._hydrate_target(request.target)
-        if not target.get("session") and isinstance(record.get("session"), dict):
-            target["session"] = dict(record["session"])
-        sess = self._resolve_session(target, payload)
-        lib = record.get("library")
-        cell = record.get("cell")
-        view = record.get("view")
-        timeout = float(payload.get("timeout_seconds") or request.timeout_seconds or 30)
-
-        if rb_mode == "delete_branch":
-            branch_cell = record.get("branch_name") or cell
-            if not (lib and branch_cell and view):
-                raise ExecutionError("rollback_failed", "Branch cellview coordinates missing")
-            del_skill = delete_branch_cellview(str(lib), str(branch_cell), str(view))
-            self._eval_on_session(sess, del_skill, timeout_seconds=timeout)
-            record["state"] = "rolled_back"
-            record["rolled_back_at"] = _utc_now()
-            patches[patch_id] = record
-            self._save_patches(patches)
-            return AdapterResult(
-                status="completed",
-                result={
-                    "patch_id": patch_id,
-                    "rolled_back": True,
-                    "rollback_mode": "delete_branch",
-                    "state": "rolled_back",
-                    "detail": f"Deleted branch cellview {lib}:{branch_cell}:{view}",
-                },
-            )
-
-        if rb_mode == "revert_unsaved":
-            _, _, _, currently_modified = self._probe_cellview_state(
-                sess,
-                str(lib) if lib else None,
-                str(cell) if cell else None,
-                str(view) if view else None,
-                timeout_seconds=timeout,
-            )
-            if not currently_modified and record.get("post_modified"):
-                record["state"] = "saved_by_user"
-                patches[patch_id] = record
-                self._save_patches(patches)
-                return AdapterResult(
-                    status="completed",
-                    result={
-                        "patch_id": patch_id,
-                        "rolled_back": False,
-                        "rollback_mode": "already_saved",
-                        "state": "saved_by_user",
-                        "detail": (
-                            "Cellview is no longer modified (likely saved by user after patch); "
-                            "cannot revert unsaved edits."
-                        ),
-                    },
-                )
-            refresh_skill = _skill_revert_cv_expr(
-                str(lib) if lib else None,
-                str(cell) if cell else None,
-                str(view) if view else None,
-            )
-            self._eval_on_session(sess, refresh_skill, timeout_seconds=timeout)
-            _, _, _, after_modified = self._probe_cellview_state(
-                sess,
-                str(lib) if lib else None,
-                str(cell) if cell else None,
-                str(view) if view else None,
-                timeout_seconds=timeout,
-            )
-            if after_modified:
-                raise ExecutionError(
-                    "rollback_failed",
-                    "dbReopen / dbRefreshCellView did not clear modified flag on target cellview",
-                )
-            record["state"] = "rolled_back"
-            record["rolled_back_at"] = _utc_now()
-            patches[patch_id] = record
-            self._save_patches(patches)
-            return AdapterResult(
-                status="completed",
-                result={
-                    "patch_id": patch_id,
-                    "rolled_back": True,
-                    "rollback_mode": "revert_unsaved",
-                    "state": "rolled_back",
-                    "detail": (
-                        f"Reverted unsaved modifications on {lib}:{cell}:{view} "
-                        "via dbReopen('r') / dbRefreshCellView."
-                    ),
-                },
-            )
-
-        raise ExecutionError("unsupported_rollback", f"Unsupported rollback_mode: {rb_mode!r}")
+        raise ExecutionError(
+            "unsupported_operation",
+            "In-place programmatic rollback has been retired. "
+            "Inspect and recover the design manually.",
+        )
 
     def _execute_eda_copy_solve(
         self, request: RequestEnvelope, context: AdapterContext
@@ -1179,15 +1095,17 @@ class VirtuosoAdapter(Adapter):
         netlist_raw = str(payload.get("netlist") or payload.get("netlist_path") or "").strip()
         ocean_raw = str(payload.get("ocean_script") or "").strip()
         command = payload.get("command")
-        if (
-            not code.strip()
-            and not netlist_raw
-            and not ocean_raw
-            and not (isinstance(command, list) and command)
+        executor = str(payload.get("executor_ref") or payload.get("solver") or "").strip().lower()
+        if not (
+            netlist_raw
+            or ocean_raw
+            or (isinstance(command, list) and command)
+            or (executor in ("spectre", "ocean") and code.strip())
         ):
-            raise ValueError(
-                "eda.copy_solve requires payload.code, payload.netlist, "
-                "payload.ocean_script, or payload.command"
+            raise ExecutionError(
+                "unsupported_execution",
+                "Provide netlist, ocean_script, command, or code with "
+                "executor_ref/solver spectre or ocean",
             )
 
         patch_id = str(payload.get("patch_id") or f"patch_{request.request_id[-8:]}")
@@ -1244,7 +1162,11 @@ class VirtuosoAdapter(Adapter):
         proc_result: dict[str, Any] = {"returncode": 0, "stdout": "", "stderr": ""}
         psf_data: dict[str, Any] | None = None
 
-        if netlist_raw or str(payload.get("solver") or "").strip().lower() == "spectre":
+        if (
+            netlist_raw
+            or str(payload.get("executor_ref") or payload.get("solver") or "").strip().lower()
+            == "spectre"
+        ):
             if netlist_raw:
                 src_netlist = Path(netlist_raw).expanduser().resolve()
                 if not src_netlist.is_file():
@@ -1285,7 +1207,11 @@ class VirtuosoAdapter(Adapter):
                     f"Spectre simulation failed with exit code {sim['returncode']}",
                     evidence=proc_result,
                 )
-        elif ocean_raw or str(payload.get("solver") or "").strip().lower() == "ocean":
+        elif (
+            ocean_raw
+            or str(payload.get("executor_ref") or payload.get("solver") or "").strip().lower()
+            == "ocean"
+        ):
             if ocean_raw:
                 src_ocn = Path(ocean_raw).expanduser().resolve()
                 if not src_ocn.is_file():
@@ -1343,9 +1269,7 @@ class VirtuosoAdapter(Adapter):
                     evidence=proc_result,
                 )
         else:
-            # Stage script artifact cleanly in isolated directory for detached job flows.
-            script_path = stage_dir / "solve_task.il"
-            script_path.write_text(code, encoding="utf-8")
+            raise ExecutionError("unsupported_execution", "No matching execution route")
 
         summary: dict[str, Any] = {
             "patch_id": patch_id,

@@ -185,7 +185,10 @@ def test_copy_solve_isolated_retention_background_and_job_cancel(tmp_path: Path)
             RequestEnvelope(
                 operation="eda.copy_solve",
                 target={"eda": "virtuoso"},
-                payload={"code": f"println({idx})", "patch_id": f"iso_{idx}"},
+                payload={
+                    "command": [sys.executable, "-c", f"print({idx})"],
+                    "patch_id": f"iso_{idx}",
+                },
                 idempotency_key=f"idem_iso_{idx}",
             )
         )
