@@ -12,11 +12,11 @@ wheels = [
 
 [[package]]
 name = "eda-bridge-runtime"
-version = "0.6.0a1"
+version = "0.6.0a2"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/10/fa/0ba823828742415d05fb761eed08e0bbfe133f7dd3ec2170e0ddc0c19fe4/eda_bridge_runtime-0.6.0a1.tar.gz", hash = "sha256:c2cb3940e3c4889f1102bc336ec66edcb545b607780a2e85c23dfe4a6c81f3dc", size = 4316629 }
+sdist = { url = "https://files.pythonhosted.org/packages/0d/c1/b979be134f1cfa1ed07a89a6b05993c693d6abdd8ef1a479a9933c503600/eda_bridge_runtime-0.6.0a2.tar.gz", hash = "sha256:bc38dc9c1c8c75538e339a474d5437493aa88b723b755d3e80f226d35db458c1", size = 4334516 }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fa/a2/d6578b3d087a3101e30a464a0964d7e660e84dfc96a53a0fa8f181f4fdba/eda_bridge_runtime-0.6.0a1-py3-none-any.whl", hash = "sha256:819180497cc9a12b78e4f2d61e03bcc85f0c58bf5949d40cd66ac4aa9c42c300", size = 121914 },
+    { url = "https://files.pythonhosted.org/packages/60/f9/b83331d79c6c5f76f3b159d3d334d2c66e36160c48eae81cdfc7de06abdd/eda_bridge_runtime-0.6.0a2-py3-none-any.whl", hash = "sha256:c912d6edd19e2480f18354c4d7b715add0ff95faa58f2e84f2997d93741be8b2", size = 126841 },
 ]
 
 [[package]]
@@ -193,7 +193,7 @@ wheels = [
 
 [[package]]
 name = "virtuoso-agent-bridge"
-version = "0.6.0a1"
+version = "0.6.0a2"
 source = { editable = "." }
 dependencies = [
     { name = "eda-bridge-runtime" },
@@ -211,7 +211,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "eda-bridge-runtime", specifier = ">=0.6.0a1,<0.7" },
+    { name = "eda-bridge-runtime", specifier = ">=0.6.0a2,<0.7" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8,<10" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8,<10" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.12,<1" },

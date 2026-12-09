@@ -3,8 +3,8 @@ name: virtuoso-agent-bridge
 description: >-
   Operate an exact Cadence Virtuoso DFII, Maestro (ADE Explorer/Assembler), or ViVA session
   and execute Protocol v2 Fast Lane / Exec Lane operations via eda-bridge-runtime: Copy for AI
-  context resolution (eda://c/<id>), disk-only context & SKILL docs lookup, live non-saving
-  SKILL inspection/edits with honest 3-way rollback, and isolated Spectre/OCEAN copy_solve or
+  context resolution (eda://c/<id>), disk-only context & SKILL docs lookup, live
+  SKILL inspection/edits with explicit save policies, and isolated Spectre/OCEAN copy_solve or
   background simulations.
 ---
 
@@ -23,19 +23,27 @@ editing, or simulating Cadence Virtuoso / Maestro / Spectre targets.
 
 2. **Pin Session Explicitly (Exec Lane)**:
    - Use `session.pid`, `session.sock`, and `session.display` from the resolved context when
-     issuing `eda.inspect`, `eda.live_patch`, or `eda.rollback`.
+     issuing `eda.inspect`, or `eda.live_patch`.
    - Never guess across multiple open Virtuoso sessions without pinning `(pid, sock)`.
    - Respect `stale_context` warnings when disk files changed after the user copied context.
 
-3. **Safety & Honest Rollback**:
-   - **Never auto-`dbSave`** during `eda.run(mode="live")` or `eda.live_patch`.
-   - Reversible rollbacks follow the strict 3-way contract:
-     - `delete_branch`: close branch window, `dbPurge`, `ddDeleteObj`.
-     - `revert_unsaved`: modal-free `dbReopen(cv "r")` (restoring mode if needed) or `dbRefreshCellView`.
-     - `manual_undo`: honestly refuse auto-discard if the user already had unsaved edits or Maestro UI state.
+3. **Live Edits and Saving**:
+   - `save_policy="user_approval"` (default) and `"agent_decided"` never automatically call `dbSave`.
+   - `save_policy="auto_save"` saves only after code and optional validation succeed and the
+     current edit target is verified. Save failure is reported separately; code is never retried.
+   - Read `source_disk_state` (`changed` / `unchanged` / `unknown`), `target_dirty`
+     (boolean or null), and `save_result` (`saved` / `not_saved` / `failed` / `unknown`) independently.
+   - Branches require a clean source and a new destination; the editor is bound to the branch
+     before running user code. Failure preserves the branch and scene and reports
+     `partial_mutation_possible` once user code starts.
+   - In-place programmatic rollback is retired; `eda.rollback` returns `unsupported_operation`.
 
 4. **Background & Isolated Simulation (`copy_solve` vs `background`)**:
    - Use `eda.run(mode="copy_solve")` (`isolate_copy=True`) for Spectre netlists or OCEAN scripts
      without mutating user work directories (retains up to 3 isolated sandboxes under `~/.virtuoso-agent/isolated_runs`).
    - Use `eda.run(mode="background")` (`isolate_copy=False`) when running explicitly in-place.
    - Cancel active simulation jobs with `job.cancel` to terminate the full process tree (`os.killpg`).
+
+   - Pass `executor_ref="spectre"` or `"ocean"` with `code` to execute inline solver input.
+     `solver` remains an alias; netlist/ocean_script paths and command lists are also supported.
+     Code without a supported execution route returns `unsupported_execution`.
