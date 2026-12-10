@@ -1,4 +1,4 @@
 interface:
   display_name: "Virtuoso Agent Bridge"
   short_description: "Inspect, edit, and simulate Cadence Virtuoso, Maestro, and Spectre safely over Protocol v2."
-  default_prompt: "Resolve any pasted eda://c/<id> Virtuoso or Maestro context first, consult SKILL docs before writing SKILL, keep live edits unsaved, and run Spectre via isolated copy_solve."
+  default_prompt: "Use $virtuoso-agent-bridge to resolve pasted Virtuoso or Maestro contexts with eda.context, consult eda.docs for unfamiliar or uncertain APIs, follow the current connection's save_policy, and choose simulation isolation as needed."

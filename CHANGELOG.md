@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0a3 - 2026-12-10
+
+- **Hot docs query caching**: Cache Finder `.fnd` index per `docs_root` in memory so warm queries skip full directory walks (with explicit `refresh=True` support) and eliminate double walks in `status()`.
+- **Public MCP SKILL/YAML alignment**: Align `SKILL.md` and `agents/openai.yaml` to public MCP tool names (`eda.context`/`eda.docs`/`eda.run`/`eda.job`) and `save_policy`; depend on `eda-bridge-runtime>=0.6.0a3,<0.7`.
+
 ## 0.6.0a2 - 2026-12-09
 
 - **Eliminate fake-success `eda.copy_solve` & wire `executor_ref`**: Route `executor_ref="spectre"|"ocean"` to real `SpectreRunner` / `run_ocean_script` execution and raise explicit `unsupported_execution` instead of writing `solve_task.il` without running a solver.

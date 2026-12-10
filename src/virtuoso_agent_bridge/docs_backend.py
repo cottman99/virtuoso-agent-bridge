@@ -116,8 +116,11 @@ def _resolve_manual_path(docs_root: Path, rel_path: str | None) -> str | None:
     return None
 
 
-def _compute_corpus_stamp(docs_root: Path, more_info_dir: Path | None) -> str:
-    fnd_files = sorted(docs_root.rglob("*.fnd"))
+def _compute_corpus_stamp(
+    docs_root: Path, more_info_dir: Path | None, *, fnd_files: list[Path] | None = None
+) -> str:
+    if fnd_files is None:
+        fnd_files = sorted(docs_root.rglob("*.fnd"))
     max_mtime = 0
     for fnd in fnd_files:
         with suppress(OSError):
@@ -139,6 +142,8 @@ class VirtuosoDocsBackend:
 
     def __init__(self, cache_dir_path: Path | None = None) -> None:
         self._cache_dir = cache_dir_path
+        # Reuse initialized indexes by canonical root, without retaining thread-bound connections.
+        self._indexes: dict[Path, Path] = {}
 
     def _db_path_for(self, docs_root: Path) -> Path:
         base = self._cache_dir if self._cache_dir is not None else docs_cache_dir(ensure=True)
@@ -150,11 +155,19 @@ class VirtuosoDocsBackend:
         self,
         docs_root: Path,
         more_info_dir: Path | None,
+        *,
+        refresh: bool = False,
     ) -> sqlite3.Connection:
-        stamp = _compute_corpus_stamp(docs_root, more_info_dir)
-        db_path = self._db_path_for(docs_root)
+        """Reuse memory/disk index state; corpus changes require an explicit refresh."""
+        docs_root = docs_root.resolve()
+        db_path = self._indexes.get(docs_root)
+        loaded = db_path is not None and db_path.is_file()
+        if not loaded:
+            db_path = self._db_path_for(docs_root)
         conn = sqlite3.connect(str(db_path), timeout=15)
         conn.row_factory = sqlite3.Row
+        if loaded and not refresh:
+            return conn
         conn.execute("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)")
         conn.execute(
             """
@@ -174,12 +187,15 @@ class VirtuosoDocsBackend:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_cat ON symbols(category)")
 
         row = conn.execute("SELECT v FROM meta WHERE k = 'stamp'").fetchone()
-        if row is not None and row["v"] == stamp:
+        if row is not None and not refresh:
+            self._indexes[docs_root] = db_path
             return conn
 
+        fnd_files = sorted(docs_root.rglob("*.fnd"))
+        stamp = _compute_corpus_stamp(docs_root, more_info_dir, fnd_files=fnd_files)
         tgf_map = _load_tgf_map(more_info_dir)
         records: list[tuple[str, str, str, str, str, str, str | None, str | None]] = []
-        for fnd_path in sorted(docs_root.rglob("*.fnd")):
+        for fnd_path in fnd_files:
             for sym, sig, summary, category, fpath in _iter_fnd_entries(fnd_path, docs_root):
                 rel = tgf_map.get(sym)
                 abs_manual = _resolve_manual_path(docs_root, rel) if rel else None
@@ -196,6 +212,7 @@ class VirtuosoDocsBackend:
                 "INSERT OR REPLACE INTO meta (k, v) VALUES ('stamp', ?)",
                 (stamp,),
             )
+        self._indexes[docs_root] = db_path
         return conn
 
     def status(
@@ -203,6 +220,7 @@ class VirtuosoDocsBackend:
         *,
         explicit_docs_root: str | Path | None = None,
         extra_roots: tuple[Path | str, ...] = (),
+        refresh: bool = False,
     ) -> dict[str, Any]:
         docs_root, more_info_dir = discover_docs_roots(explicit_docs_root, extra_roots=extra_roots)
         if docs_root is None or not docs_root.is_dir():
@@ -214,9 +232,11 @@ class VirtuosoDocsBackend:
                 "symbol_count": 0,
                 "categories": [],
             }
-        fnd_files = list(docs_root.rglob("*.fnd"))
-        conn = self._ensure_index(docs_root, more_info_dir)
+        conn = self._ensure_index(docs_root, more_info_dir, refresh=refresh)
         try:
+            # The stored stamp includes all Finder files, including empty ones.
+            stamp = conn.execute("SELECT v FROM meta WHERE k = 'stamp'").fetchone()[0]
+            doc_count = int(stamp.rsplit("|", 3)[1])
             sym_count = conn.execute("SELECT COUNT(*) FROM symbols").fetchone()[0]
             cats = [
                 r[0]
@@ -227,10 +247,10 @@ class VirtuosoDocsBackend:
         finally:
             conn.close()
         return {
-            "ready": len(fnd_files) > 0,
+            "ready": doc_count > 0,
             "docs_root": str(docs_root),
             "more_info_dir": str(more_info_dir) if more_info_dir else None,
-            "doc_count": len(fnd_files),
+            "doc_count": doc_count,
             "symbol_count": int(sym_count),
             "categories": cats,
         }
@@ -243,6 +263,7 @@ class VirtuosoDocsBackend:
         category: str | None = None,
         explicit_docs_root: str | Path | None = None,
         extra_roots: tuple[Path | str, ...] = (),
+        refresh: bool = False,
     ) -> dict[str, Any]:
         docs_root, more_info_dir = discover_docs_roots(explicit_docs_root, extra_roots=extra_roots)
         if docs_root is None or not docs_root.is_dir():
@@ -253,7 +274,7 @@ class VirtuosoDocsBackend:
         if not q:
             return {"ready": True, "docs_root": str(docs_root), "hits": []}
 
-        conn = self._ensure_index(docs_root, more_info_dir)
+        conn = self._ensure_index(docs_root, more_info_dir, refresh=refresh)
         try:
             sql = (
                 "SELECT symbol, symbol_low, signature, summary, category, fnd_path, "
@@ -310,12 +331,14 @@ class VirtuosoDocsBackend:
         limit: int = 10,
         explicit_docs_root: str | Path | None = None,
         extra_roots: tuple[Path | str, ...] = (),
+        refresh: bool = False,
     ) -> dict[str, Any]:
         res = self.query(
             symbol,
             limit=limit,
             explicit_docs_root=explicit_docs_root,
             extra_roots=extra_roots,
+            refresh=refresh,
         )
         return {
             "ready": res["ready"],
