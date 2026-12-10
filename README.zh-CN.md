@@ -181,4 +181,4 @@ Virtuoso Agent Bridge 在 5 个统一 MCP 工具（`eda.context`、`eda.docs`、
 - **[ADS Agent Bridge](https://github.com/cottman99/ads-agent-bridge)**（`v0.6.0a4`）— Keysight ADS DE、DDS 与 Momentum EM 桥接
 - **[AnsysEM Agent Bridge](https://github.com/cottman99/ansysem-agent-bridge)**（`v0.6.0a4`）— Ansys AEDT（3D HFSS、HFSS 3D Layout、PyAEDT 与 PyEDB）桥接
 - **[JLCEDA Agent Bridge](https://github.com/cottman99/jlceda-agent-bridge)**（`v0.6.0a4`）— 嘉立创 EDA 专业版（原理图 / PCB / 立创库）桥接
-- **文档与治理**：[更新日志](CHANGELOG.md) · [第三方声明](THIRD_PARTY_NOTICES.md) · [安全策略](SECURITY.md) · [贡献指南](CONTRIBUTING.md)
+- **文档与治理**：[能力与版本边界矩阵](docs/CAPABILITY_MATRIX.md) · [更新日志](CHANGELOG.md) · [第三方声明](THIRD_PARTY_NOTICES.md) · [安全策略](SECURITY.md) · [贡献指南](CONTRIBUTING.md)
