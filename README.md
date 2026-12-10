@@ -181,4 +181,4 @@ Virtuoso Agent Bridge implements **Protocol v2** behind the 5 unified MCP tools 
 - **[ADS Agent Bridge](https://github.com/cottman99/ads-agent-bridge)** (`v0.6.0a4`) — Keysight ADS DE, DDS & Momentum EM bridge
 - **[AnsysEM Agent Bridge](https://github.com/cottman99/ansysem-agent-bridge)** (`v0.6.0a4`) — Ansys AEDT (3D HFSS, HFSS 3D Layout, PyAEDT & PyEDB) bridge
 - **[JLCEDA Agent Bridge](https://github.com/cottman99/jlceda-agent-bridge)** (`v0.6.0a4`) — JLCEDA Pro / EasyEDA Pro (Schematic / PCB / LCSC Library) bridge
-- **History & Policies**: [Changelog](CHANGELOG.md) · [Third-Party Notices](THIRD_PARTY_NOTICES.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+- **History & Policies**: [Capability & Version Matrix](docs/CAPABILITY_MATRIX.md) · [Changelog](CHANGELOG.md) · [Third-Party Notices](THIRD_PARTY_NOTICES.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
