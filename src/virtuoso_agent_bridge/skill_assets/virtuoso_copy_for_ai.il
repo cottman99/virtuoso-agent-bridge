@@ -898,6 +898,17 @@ procedure(VAB_IsVivaWindow(win appType)
   )
 )
 
+procedure(VAB_DetectVivaSurface(win appType)
+  let((lowApp)
+    lowApp = if(stringp(appType) lowerCase(appType) "")
+    cond(
+      (index(lowApp "calculator") "vivaCalculator")
+      (or(index(lowApp "results browser") index(lowApp "browser")) "vivaBrowser")
+      (t "vivaGraph")
+    )
+  )
+)
+
 procedure(VAB_IsOpaqueWaveName(nameStr)
   when(stringp(nameStr)
     or(
@@ -1486,6 +1497,7 @@ procedure(VAB_CopyMaestroContext(maeSess @optional (historySDB nil) (extraItems 
         modified
         mtime
         sdbPath
+        when(sessName list(list("maestro_session" sessName)))
       )
     )
   )
@@ -1755,7 +1767,7 @@ procedure(VAB_CopyForAI(@optional (scopeOverride nil) (preferHier nil))
         VAB_CopyMaestroContext(maeSess nil nil scopeOverride)
       )
       (VAB_IsVivaWindow(win appType)
-        VAB_CopyVivaContext("vivaGraph" scopeOverride)
+        VAB_CopyVivaContext(VAB_DetectVivaSurface(win appType) scopeOverride)
       )
       (!cv
         VAB_CopyCIWContext()
