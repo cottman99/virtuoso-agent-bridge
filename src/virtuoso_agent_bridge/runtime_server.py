@@ -536,7 +536,9 @@ class VirtuosoAdapter(Adapter):
                     "building": False,
                 },
             )
-        st = self._docs_backend.status(explicit_docs_root=docs_root)
+        st = self._docs_backend.status(
+            explicit_docs_root=docs_root, refresh=(request.payload or {}).get("refresh") is True
+        )
         eda_ver: str | None = None
         if st.get("docs_root"):
             root_p = Path(str(st["docs_root"]))
@@ -570,7 +572,11 @@ class VirtuosoAdapter(Adapter):
         if docs_root is None:
             return AdapterResult(status="completed", result={"hits": []})
         res = self._docs_backend.query(
-            query_text, limit=limit, category=category, explicit_docs_root=docs_root
+            query_text,
+            limit=limit,
+            category=category,
+            explicit_docs_root=docs_root,
+            refresh=payload.get("refresh") is True,
         )
         # Preserve backwards-compatible keys ("title", "domain", "snippet", "source_ref")
         hits = []
@@ -632,7 +638,10 @@ class VirtuosoAdapter(Adapter):
         if docs_root is None:
             return AdapterResult(status="completed", result={"symbols": []})
         res = self._docs_backend.lookup_symbol(
-            query_text, limit=limit, explicit_docs_root=docs_root
+            query_text,
+            limit=limit,
+            explicit_docs_root=docs_root,
+            refresh=payload.get("refresh") is True,
         )
         symbols = [
             {
