@@ -17,7 +17,7 @@ SKILL_FILE = (
 def test_viva_banner_routes_to_detected_surface_and_maestro_persists_session() -> None:
     text = SKILL_FILE.read_text(encoding="utf-8")
     assert "procedure(VAB_DetectVivaSurface(win appType)" in text
-    assert 'VAB_CopyVivaContext(VAB_DetectVivaSurface(win appType) scopeOverride)' in text
+    assert "VAB_CopyVivaContext(VAB_DetectVivaSurface(win appType) scopeOverride)" in text
     assert 'when(sessName list(list("maestro_session" sessName)))' in text
 
 
