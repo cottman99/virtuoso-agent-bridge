@@ -775,10 +775,11 @@ class VirtuosoAdapter(Adapter):
                     raise ValueError("symbol_summary requires lib:cell:view target")
                 structured = read_symbol_summary(exec_wrap, lib, cell, view or "symbol").to_dict()
             elif action == "maestro_snapshot":
+                sess_meta = target.get("session") if isinstance(target.get("session"), dict) else {}
                 structured = snapshot_maestro(
                     sdb_path=payload.get("sdb_path") or target.get("workspace_or_project"),
                     executor=exec_wrap,
-                    session_name=payload.get("maestro_session"),
+                    session_name=payload.get("maestro_session") or sess_meta.get("maestro_session"),
                 ).to_dict()
             else:
                 raise ValueError(f"Unsupported eda.inspect action: {action!r}")
