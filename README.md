@@ -5,12 +5,12 @@
 </p>
 
 <p align="center">
-  <strong>Right-click <em>Copy for AI</em> inside Cadence Virtuoso, Library Manager, or Maestro, paste one short <code>eda://c/…</code> link into any AI agent, and finish with session-pinned SKILL inspection, modal-free reversible live edits, or isolated Spectre &amp; OCEAN runs.</strong>
+  <strong>Right-click <em>Copy for AI</em> inside Cadence Virtuoso, Library Manager, or Maestro, paste one short <code>eda://c/…</code> link into any AI agent, and finish with session-pinned SKILL inspection, <code>save_policy</code>-governed live edits, or isolated Spectre &amp; OCEAN runs.</strong>
 </p>
 
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="https://pypi.org/project/virtuoso-agent-bridge/0.6.0a1/"><img alt="PyPI" src="https://img.shields.io/pypi/v/virtuoso-agent-bridge?include_prereleases"></a>
+  <a href="https://pypi.org/project/virtuoso-agent-bridge/"><img alt="PyPI" src="https://img.shields.io/pypi/v/virtuoso-agent-bridge?include_prereleases"></a>
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue">
   <a href="https://github.com/cottman99/virtuoso-agent-bridge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/cottman99/virtuoso-agent-bridge/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/cottman99/virtuoso-agent-bridge"></a>
@@ -20,9 +20,9 @@
   <img src="docs/assets/readme/virtuoso-dsh-capsule.png" alt="DeepSeek Harness composer showing native Virtuoso and Maestro blue inline capsules with green live EDA console pill" width="820">
 </p>
 
-**Virtuoso Agent Bridge (`v0.6.0a1`)** is an open-source, zero-dependency **Protocol v2 MCP automation bridge for Cadence Virtuoso**—covering **Schematic / Symbol**, **Layout L / XL / EXL**, **Library Manager**, **ADE Explorer / Assembler (Maestro)**, **ViVA**, and **Spectre / OCEAN** on **IC25.1** and **IC6.1.8**.
+**Virtuoso Agent Bridge (`v0.6.0a4`)** is an open-source, zero-dependency **Protocol v2 MCP automation bridge for Cadence Virtuoso**—covering **Schematic / Symbol**, **Layout L / XL / EXL**, **Library Manager**, **ADE Explorer / Assembler (Maestro)**, **ViVA**, and **Spectre / OCEAN** on **IC25.1** and **IC6.1.8**.
 
-Paired with [EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime) (`>=0.6.0a1,<0.7`, Protocol v2), it connects **11 verified AI clients** (including **Codex Desktop & VS Code**, **DeepSeek Harness**, **Claude Desktop / Code**, **Gemini CLI**, **OpenCode**, and **VS Code Chat**) on **Windows, macOS, or Linux** laptops directly to your remote Linux Cadence Virtuoso sessions over passwordless SSH—while private PDKs, OpenAccess libraries, and Cadence SKILL Finder documentation stay strictly on the Linux EDA host.
+Paired with [EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime) (`>=0.6.0a4,<0.7`, Protocol v2), it connects **11 verified AI clients** (including **Codex Desktop & VS Code**, **DeepSeek Harness**, **Claude Desktop / Code**, **Gemini CLI**, **OpenCode**, and **VS Code Chat**) on **Windows, macOS, or Linux** laptops directly to your remote Linux Cadence Virtuoso sessions over passwordless SSH—while private PDKs, OpenAccess libraries, and Cadence SKILL Finder documentation stay strictly on the Linux EDA host.
 
 ---
 
@@ -32,7 +32,7 @@ Paired with [EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime
 flowchart LR
     A["1. Select in Virtuoso / LibMgr / Maestro\nRight-click: Copy for AI or Ctrl+Shift+C"] -->|"Atomic ~/.virtuoso-agent/contexts/id.json\n+ Dual X11 Clipboard (plain + text/html)"| B["2. Paste or @ in Any AI Client\nMix Virtuoso, Maestro, ADS & HFSS in one prompt"]
     B -->|"Protocol v2 over SSH / Local\nFast Lane (disk) + Exec Lane (0o600 UDS)"| C["3. Governed Virtuoso Execution\neda.inspect / eda.live_patch / eda.copy_solve"]
-    C --> D["Session-Pinned (pid, sock) SKILL\nNever Auto-dbSave · Honest 3-Way Rollback\nIsolated Spectre / OCEAN + Local Finder Docs"]
+    C --> D["Session-Pinned (pid, sock) SKILL\nConfigurable save_policy (user_approval default)\nIsolated Spectre / OCEAN + Local Finder Docs"]
 ```
 
 - **Zero third-party dependencies**: Pure Python standard library (`>= 3.10` server, `>= 3.9` standalone UDS sidecar inside `~/.virtuoso-agent/addon/` running cleanly under system `/usr/bin/python3 -I` with `LD_LIBRARY_PATH` stripped so Cadence libs never clash).
@@ -54,7 +54,7 @@ flowchart LR
 > You:   Inspect [Virtuoso@lab-ic · lna_demo · R1,C1](eda://c/e9f47650) and verify
 >        the CDF parameters and netlist connectivity without saving.
 > Agent: Resolves eda://c/e9f47650 via Fast Lane (zero CIW round-trip) →
->        pins exact (pid, sock) → runs read-only SKILL inspection (eda.inspect, ~1 ms) →
+>        pins exact (pid, sock) → runs read-only SKILL inspection (eda.inspect) →
 >        reports R1 (50 Ω), C1 (1.2 pF), L1 (4.7 nH), and full net connectivity.
 > ```
 
@@ -71,10 +71,6 @@ Every hook below was verified directly on live `IC25.1` sessions and `IC6.1.8` m
 | **ViVA Waveform Viewer** | `EDA Agent` banner menu + `Ctrl+Shift+C` (`vivaGraph` / `vivaBrowser` / `vivaCalculator`) | Selected traces, markers & RDB signals | `awvInitWindowFunctionAdd` + `awvGetHiWindow` |
 | **CIW (Command Interpreter Window)** | `EDA Agent → Copy Session Context for AI` + `Ctrl+Shift+C` | Active session PID, `DISPLAY`, version, working directory | Deferred `VAB_EnsureCIWMenu()` after `.cdsinit` completes |
 
-<p align="center">
-  <img src="docs/assets/readme/v05-runtime-console.png" alt="EDA Bridge Runtime /ui management web console showing Connections, Active Jobs and Patches, and Recent Copies" width="760">
-</p>
-
 ---
 
 ## Quick Start
@@ -83,10 +79,10 @@ Prerequisites: licensed **Cadence Virtuoso** (**IC25.1** or **IC6.1.8**) on Linu
 
 ### Option A — Remote Linux Cadence Server + Laptop AI Client (Recommended SSH Flow)
 
-1. **On the Linux Cadence server**: install `virtuoso-agent-bridge` from the verified [PyPI](https://pypi.org/project/virtuoso-agent-bridge/0.6.0a1/) (which resolves `eda-bridge-runtime>=0.6.0a1,<0.7` automatically from PyPI) and wire the SKILL addon (`~/.virtuoso-agent/addon/`, managed `~/.cdsinit` block, and `~/cdsLibMgr.il`):
+1. **On the Linux Cadence server**: install `virtuoso-agent-bridge` from [PyPI](https://pypi.org/project/virtuoso-agent-bridge/) (which resolves `eda-bridge-runtime>=0.6.0a4,<0.7` automatically from PyPI) and wire the SKILL addon (`~/.virtuoso-agent/addon/`, managed `~/.cdsinit` block, and `~/cdsLibMgr.il`):
 
 ```console
-pipx install --include-deps "virtuoso-agent-bridge==0.6.0a1"
+pipx install --include-deps "virtuoso-agent-bridge==0.6.0a4"
 virtuoso-agent setup --with-libmgr
 virtuoso-agent doctor --pretty
 ```
@@ -96,7 +92,7 @@ If the project has its own `./.cdsinit`, load `~/.virtuoso-agent/addon/vab_init.
 2. **On your Windows, macOS, or Linux laptop**: With non-interactive SSH access in place, create and activate a Python 3.10+ virtual environment. Install the Runtime and Virtuoso bridge into the same environment so the Runtime can bundle the SSH Worker.
 
 ```console
-python -m pip install "eda-bridge-runtime==0.6.0a1" "virtuoso-agent-bridge==0.6.0a1"
+python -m pip install "eda-bridge-runtime==0.6.0a4" "virtuoso-agent-bridge==0.6.0a4"
 eda-runtime connect --ssh user@cadence-host --display :2
 eda-runtime doctor --probe
 ```
@@ -106,7 +102,7 @@ Use the X11 display for your Virtuoso session in place of `:2`. If discovery doe
 ### Option B — Single Linux Workstation (AI Client + Virtuoso on One Machine)
 
 ```console
-pipx install --include-deps "virtuoso-agent-bridge==0.6.0a1"
+pipx install --include-deps "virtuoso-agent-bridge==0.6.0a4"
 virtuoso-agent setup --with-libmgr
 eda-runtime connect --local
 eda-runtime doctor --probe
@@ -142,39 +138,22 @@ virtuoso-agent addon uninstall
 
 ## Protocol v2 Operations & Safety Model
 
-Virtuoso Agent Bridge implements all 13 canonical **Protocol v2** operations behind the 5 unified MCP tools (`eda.context`, `eda.docs`, `eda.inspect`, `eda.run`, `eda.job`):
+Virtuoso Agent Bridge implements **Protocol v2** behind the 5 unified MCP tools (`eda.context`, `eda.docs`, `eda.inspect`, `eda.run`, `eda.job`):
 
-- **Fast Lane (9 ops, `< 30 ms`, strictly disk-only — never touches CIW)**: `bridge.info`, `context.list`, `context.get`, `docs.status`, `docs.query`, `docs.get`, `docs.symbol`, `job.status`, `job.cancel`.
-- **Exec Lane (4 ops, session-pinned `(pid, sock)` over `0o600` UDS with `SO_PEERCRED` + per-session token)**: `eda.inspect`, `eda.live_patch`, `eda.copy_solve`, `eda.rollback`.
+- **Fast Lane (strictly disk-only — never touches CIW)**: `bridge.info`, `context.list`, `context.get`, `docs.status`, `docs.query`, `docs.get`, `docs.symbol`, `job.status`, `job.cancel`.
+- **Exec Lane (session-pinned `(pid, sock)` over `0o600` UDS with `SO_PEERCRED` + per-session token)**: `eda.inspect`, `eda.live_patch`, `eda.copy_solve`. Programmatic `eda.rollback` is retired and returns `unsupported_operation`.
 
-| Execution Mode | What Happens in Virtuoso / Spectre | File Safety & Rollback Contract |
+| Execution Mode | What Happens in Virtuoso / Spectre | File Safety & Save Policy Contract |
 | :--- | :--- | :--- |
 | **`eda.inspect`** | Read-only SKILL evaluation or domain reader (`schematic`, `layout`, `symbol`, `maestro`, `library`) on the pinned live `(pid, sock)` | **Strictly read-only** (zero DB edits, zero saves, detects `stale_context` accurately at 1s/ns mtime precision) |
-| **`eda.live_patch`** | Executes in-memory SKILL edit on the pinned session **without ever calling `dbSave`**; supports optional `branch_name` cellview copy | **Honest 3-way rollback**: `delete_branch` (deletes branch copy), `revert_unsaved` (modal-free `dbReopen("r")` with `dbRefreshCellView` fallback when clean before edit), or `manual_undo` (reported honestly when cellview was already dirty—never destroys prior user edits) |
+| **`eda.live_patch`** | Executes in-memory SKILL edit on the pinned session; supports optional `branch_name` cellview copy | **Governed by persistent `save_policy`**: `user_approval` (default: never calls `dbSave`), `agent_decided`, or `auto_save` (configurable per connection or globally via CLI / `/ui`); refuses blind writes when multiple live sessions exist without a pin (`ambiguous_session`) |
 | **`eda.copy_solve`** | Detached worker runs **Spectre** (`spectre` + PSF/log parser) or **OCEAN** in `background` or bounded `copy_solve` isolated workspace (max 3 auto-pruned copies under `~/.virtuoso-agent/isolated_runs/`) | **Process-group clean cancel**: `job.cancel` sends `os.killpg` (`SIGTERM` → `SIGKILL`) to reap the full solver process tree cleanly |
-| **`eda.rollback`** | Executes verified `revert_unsaved` or `delete_branch` recovery by `patch_id` | Refuses destructive discard whenever `rollback_mode == "manual_undo"` or when multiple live sessions exist without a pin (`ambiguous_session`) |
 
 ### Security & Privacy Boundaries
 
 - **Private by design**: UDS sockets (`~/.virtuoso-agent/sessions/<pid>.sock`), session metadata (`<pid>.json`), and context snapshots (`~/.virtuoso-agent/contexts/<id>.json`) are created with `0o600` permissions inside `0o700` directories, guarded by Linux `SO_PEERCRED` UID verification and per-session random auth tokens.
 - **No silent dialog clicking**: Non-destructive X11 dialog dismissal (`host/x11_dialogs.py`) is **strictly opt-in** (`allow_dialog_dismiss: false` by default).
-- **Local SKILL Finder Docs**: `docs.*` parses Cadence `.fnd` + `api_more_info.tgf` + local HTML manuals into a local SQLite FTS5 cache—zero vendor docs ever leave the EDA host.
-
----
-
-## Observed IC25.1 Verification Evidence
-
-> **Scope note:** All measurements below come from real `IC25.1-64b.ISR6.31` + `SPECTRE2510` verification runs on disposable synthetic `/tmp` workspaces (`demo_rf_lib:lna_demo`), not universal performance guarantees.
-
-| Verified Capability | Observed Result (`IC25.1-64b.ISR6.31`) |
-| :--- | :--- |
-| Cold graphical Virtuoso auto-load (`vab_init.il` + UDS sidecar) | **5 s** to `0o600` socket ready (zero SKILL errors) |
-| Live `eda.inspect` over SSH from Windows to graphical Virtuoso | **1 ms** server SKILL eval (`400 ms` total SSH RTT) |
-| `VAB_CopyForAI()` end-to-end capture (`R1, C1` selection + dual X11 clipboard) | **11–68 ms** (`UTF8_STRING` + `text/html` live on X11) |
-| Fast Lane (`context.list` + `context.get` + `docs.status`, zero CIW touch) | **5.86 ms** combined |
-| Local Cadence SKILL Finder FTS5 index | **10,363** symbols indexed (`IC25.1`) / **9,373** (`IC6.1.8`) |
-| Modal-free `eda.rollback` (`dbReopen("r")` + `dbRefreshCellView`) | **Verified** in-memory revert with zero popups |
-| Real `SPECTRE2510` detached solve + `os.killpg` cancellation | **Verified** PSF output parsing + clean PID-group reap |
+- **Local SKILL Finder Docs**: `docs.*` parses Cadence `.fnd` + `api_more_info.tgf` + local HTML manuals into a cached local SQLite FTS5 index—zero vendor docs ever leave the EDA host.
 
 ---
 
@@ -192,13 +171,14 @@ Virtuoso Agent Bridge implements all 13 canonical **Protocol v2** operations beh
 
 <details>
 <summary><strong>3. Can AI edits silently save over my open Schematic or Layout?</strong></summary>
-<p>Never. <code>eda.live_patch</code> modifies only the in-memory cellview on the exact pinned <code>(pid, sock)</code> and never calls <code>dbSave</code>. If the cellview had no prior unsaved changes, <code>eda.rollback</code> reverts cleanly via modal-free <code>dbReopen("r")</code>; if it already had unsaved edits before the patch, the bridge reports <code>rollback_mode="manual_undo"</code> honestly and refuses destructive discard.</p>
+<p>Never by default. <code>eda.live_patch</code> modifies the in-memory cellview on the exact pinned <code>(pid, sock)</code> and follows your configured <code>save_policy</code> (default <code>user_approval</code>, which never calls <code>dbSave</code>; switchable to <code>agent_decided</code> or <code>auto_save</code> per connection or globally in <code>/ui</code> or CLI).</p>
 </details>
 
 ### Companion EDA Agent Ecosystem (Protocol v2)
 
-- **[EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime)** (`v0.6.0a1`) — Unified Protocol v2 MCP server, `openai/mentions`, live MCP Resources, SSH Worker Kernel provisioner, self-healing DeepSeek Harness plugin, and `/ui` console
-- **[Virtuoso Agent Bridge](https://github.com/cottman99/virtuoso-agent-bridge)** (`v0.6.0a1`) — Cadence Virtuoso, Maestro, ViVA, Library Manager & Spectre bridge *(this repo)*
-- **[ADS Agent Bridge](https://github.com/cottman99/ads-agent-bridge)** (`v0.6.0a1`) — Keysight ADS DE, DDS & Momentum EM bridge
-- **[AnsysEM Agent Bridge](https://github.com/cottman99/ansysem-agent-bridge)** (`v0.6.0a1`) — Ansys AEDT (3D HFSS, HFSS 3D Layout, PyAEDT & PyEDB) bridge
+- **[EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime)** (`v0.6.0a4`) — Unified Protocol v2 MCP server, `openai/mentions`, live MCP Resources, persistent `save_policy`, SSH Worker Kernel provisioner, self-healing DeepSeek Harness plugin, and `/ui` console
+- **[Virtuoso Agent Bridge](https://github.com/cottman99/virtuoso-agent-bridge)** (`v0.6.0a4`) — Cadence Virtuoso, Maestro, ViVA, Library Manager & Spectre bridge *(this repo)*
+- **[ADS Agent Bridge](https://github.com/cottman99/ads-agent-bridge)** (`v0.6.0a4`) — Keysight ADS DE, DDS & Momentum EM bridge
+- **[AnsysEM Agent Bridge](https://github.com/cottman99/ansysem-agent-bridge)** (`v0.6.0a4`) — Ansys AEDT (3D HFSS, HFSS 3D Layout, PyAEDT & PyEDB) bridge
+- **[JLCEDA Agent Bridge](https://github.com/cottman99/jlceda-agent-bridge)** (`v0.6.0a4`) — JLCEDA Pro / EasyEDA Pro (Schematic / PCB / LCSC Library) bridge
 - **History & Policies**: [Changelog](CHANGELOG.md) · [Third-Party Notices](THIRD_PARTY_NOTICES.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
