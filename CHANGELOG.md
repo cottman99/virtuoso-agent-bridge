@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0a4 - 2026-12-10
+
+- **Bilingual README alignment & stale benchmark removal**: Align `README.md` and `README.zh-CN.md` with `v0.6.0a4` (`save_policy`, retired programmatic `eda.rollback`, cached Finder FTS5 docs index, JLCEDA companion link), remove outdated IC25.1 benchmark numbers pending re-benchmarking, and bump `eda-bridge-runtime>=0.6.0a4,<0.7`.
+
 ## 0.6.0a3 - 2026-12-10
 
 - **Hot docs query caching**: Cache Finder `.fnd` index per `docs_root` in memory so warm queries skip full directory walks (with explicit `refresh=True` support) and eliminate double walks in `status()`.
