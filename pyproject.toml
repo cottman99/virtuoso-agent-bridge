@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "virtuoso-agent-bridge"
-version = "0.6.0a6"
+version = "0.6.0a6.post1"
 description = "Unofficial local-first agent bridge for Cadence Virtuoso (Protocol v2)"
 readme = "README.md"
 requires-python = ">=3.10"

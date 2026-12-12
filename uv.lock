@@ -193,7 +193,7 @@ wheels = [
 
 [[package]]
 name = "virtuoso-agent-bridge"
-version = "0.6.0a6"
+version = "0.6.0a6.post1"
 source = { editable = "." }
 dependencies = [
     { name = "eda-bridge-runtime" },

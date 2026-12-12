@@ -1003,7 +1003,13 @@ procedure(VAB_GetVivaSelectionSnapshot(win)
     ; or reference line should never displace a selected marker.
     seenMarkers = makeTable("vabVivaMarkers" nil)
     when(win && isCallable('_vivaGetSelectedMarker)
-      markers = car(errset(_vivaGetSelectedMarker(win) nil))
+      ; IC25.1 returns a single marker ID for the active graph only.
+      markers = if(isCallable('awvGetCurrentWindow) &&
+                   win == car(errset(awvGetCurrentWindow() nil))
+        car(errset(_vivaGetSelectedMarker() nil))
+        nil
+      )
+      when(stringp(markers) markers = list(markers))
       when(listp(markers)
         foreach(m markers
           when(idx < 50

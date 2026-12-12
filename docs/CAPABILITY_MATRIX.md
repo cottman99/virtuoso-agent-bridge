@@ -1,4 +1,4 @@
-# Virtuoso Agent Bridge — Capability, Version & Boundary Matrix (`v0.6.0a6`)
+# Virtuoso Agent Bridge — Capability, Version & Boundary Matrix (`v0.6.0a6.post1`)
 
 This document is the single source of truth for **Cadence Virtuoso / Maestro / ViVA / Spectre** capabilities, version/OS coverage, `Copy for AI` surface precision, and confirmed vendor API boundaries. It is updated as Cadence IC versions and bridge capabilities evolve.
 

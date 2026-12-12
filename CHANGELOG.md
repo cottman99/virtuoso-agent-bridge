@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0a6.post1 - 2026-12-13
+
+- Capture a selected IC25.1 point marker from the active waveform window. Verified with one selected marker and 51 visible traces. The shared runtime stays at 0.6.0a6.
+
 ## 0.6.0a6 - 2026-12-12
 
 - Resolve the ViVA menu frame to its own waveform window before copying selected traces. Verified on IC25.1 with two visible signals and one selected trace. Correct the doctor command in both READMEs.
