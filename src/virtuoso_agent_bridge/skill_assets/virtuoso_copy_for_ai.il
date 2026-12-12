@@ -964,7 +964,7 @@ procedure(VAB_ExtractWaveName(w)
 
 procedure(VAB_GetVivaSelectionSnapshot(win)
   let((items subWin waveInfo waveNames waves stripNum markers xMarkers yMarkers
-       sigs seenMarkers idx wCount)
+       seenMarkers idx wCount)
     items = '()
     idx = 0
     subWin = when(win && isCallable('awvGetCurrentSubwindow)
@@ -978,57 +978,8 @@ procedure(VAB_GetVivaSelectionSnapshot(win)
     )
     waveNames = when(listp(waveInfo) && listp(cadr(waveInfo)) cadr(waveInfo))
 
-    when(win && isCallable('awvGetSelectedTraceWaveforms)
-      waves = if(subWin
-        car(errset(awvGetSelectedTraceWaveforms(win ?subwindow subWin) nil))
-        car(errset(awvGetSelectedTraceWaveforms(win) nil))
-      )
-      stripNum = if(isCallable('awvGetStripNumberOfSelectedTrace)
-        car(errset(awvGetStripNumberOfSelectedTrace(win) nil))
-        nil
-      )
-      when(listp(waves)
-        wCount = length(waves)
-        let((wIdx)
-          wIdx = 0
-          foreach(w waves
-            when(idx < 50
-              let((wName fallbackName)
-                wName = VAB_ExtractWaveName(w)
-                when(!wName && listp(waveNames) &&
-                     (wCount == length(waveNames) || length(waveNames) == 1)
-                  fallbackName = VAB_NonEmptyStr(nth(wIdx waveNames))
-                  when(fallbackName && !VAB_IsOpaqueWaveName(fallbackName)
-                    wName = fallbackName
-                  )
-                )
-                wIdx = wIdx + 1
-                idx = idx + 1
-                wName = or(wName sprintf(nil "trace_%d" idx))
-                items = append(items list(VAB_MakeSelectionItem(
-                  wName "trace" nil nil (if stripNum sprintf(nil "strip:%L" stripNum) nil)
-                )))
-              )
-            )
-          )
-        )
-      )
-    )
-    ; If no individual traces are selected, expose human-readable wave names in current subwindow.
-    when(idx == 0 && listp(waveNames)
-      foreach(wn waveNames
-        when(idx < 50
-          let((cleanWn)
-            cleanWn = VAB_NonEmptyStr(wn)
-            when(cleanWn && !VAB_IsOpaqueWaveName(cleanWn)
-              idx = idx + 1
-              items = append(items list(VAB_MakeSelectionItem(cleanWn "trace")))
-            )
-          )
-        )
-      )
-    )
-
+    ; Only explicit selections consume the 50 slots. A visible waveform
+    ; or reference line should never displace a selected marker.
     seenMarkers = makeTable("vabVivaMarkers" nil)
     when(win && isCallable('_vivaGetSelectedMarker)
       markers = car(errset(_vivaGetSelectedMarker(win) nil))
@@ -1047,24 +998,46 @@ procedure(VAB_GetVivaSelectionSnapshot(win)
         )
       )
     )
-    when(win && isCallable('awvGetXMarkerNames)
-      xMarkers = if(subWin
-        car(errset(awvGetXMarkerNames(win ?subwindow subWin) nil))
-        car(errset(awvGetXMarkerNames(win) nil))
+    when(win && isCallable('awvGetSelectedTraceWaveforms)
+      waves = if(subWin
+        car(errset(awvGetSelectedTraceWaveforms(win ?subwindow subWin) nil))
+        car(errset(awvGetSelectedTraceWaveforms(win) nil))
       )
-      when(listp(xMarkers)
-        foreach(m xMarkers
-          when(idx < 50
-            let((mName)
-              mName = VAB_NonEmptyStr(m)
-              when(mName && !seenMarkers[mName]
-                seenMarkers[mName] = t
+      stripNum = if(isCallable('awvGetStripNumberOfSelectedTrace)
+        car(errset(awvGetStripNumberOfSelectedTrace(win) nil))
+        nil
+      )
+      when(listp(waves)
+        wCount = length(waves)
+        let((wIdx)
+          wIdx = 0
+          foreach(w waves
+            when(idx < 50
+              let((wName fallbackName)
+                wName = VAB_ExtractWaveName(w)
+                when(!wName && listp(waveNames) &&
+                     (wCount == length(waveNames))
+                  fallbackName = VAB_NonEmptyStr(nth(wIdx waveNames))
+                  when(fallbackName && !VAB_IsOpaqueWaveName(fallbackName)
+                    wName = fallbackName
+                  )
+                )
+                wIdx = wIdx + 1
                 idx = idx + 1
-                items = append(items list(VAB_MakeSelectionItem(mName "marker")))
+                wName = or(wName sprintf(nil "trace_%d" idx))
+                items = append(items list(VAB_MakeSelectionItem(
+                  wName "trace" nil nil (if stripNum sprintf(nil "strip:%L" stripNum) nil)
+                )))
               )
             )
           )
         )
+      )
+    )
+    when(win && isCallable('awvGetXMarkerNames)
+      xMarkers = if(subWin
+        car(errset(awvGetXMarkerNames(win ?subwindow subWin) nil))
+        car(errset(awvGetXMarkerNames(win) nil))
       )
     )
     when(win && isCallable('awvGetYMarkerNames)
@@ -1072,46 +1045,21 @@ procedure(VAB_GetVivaSelectionSnapshot(win)
         car(errset(awvGetYMarkerNames(win ?subwindow subWin) nil))
         car(errset(awvGetYMarkerNames(win) nil))
       )
-      when(listp(yMarkers)
-        foreach(m yMarkers
-          when(idx < 50
-            let((mName)
-              mName = VAB_NonEmptyStr(m)
-              when(mName && !seenMarkers[mName]
-                seenMarkers[mName] = t
-                idx = idx + 1
-                items = append(items list(VAB_MakeSelectionItem(mName "marker")))
-              )
-            )
-          )
-        )
+    )
+    list(items
+      list(
+        list("visible_wave_count" when(listp(waveNames) length(waveNames)))
+        list("visible_x_marker_count" when(listp(xMarkers) length(xMarkers)))
+        list("visible_y_marker_count" when(listp(yMarkers) length(yMarkers)))
       )
     )
-    when(isCallable('_rdbGetSelectedResultsSignals)
-      sigs = or(
-        when(win car(errset(_rdbGetSelectedResultsSignals(win) nil)))
-        car(errset(_rdbGetSelectedResultsSignals() nil))
-      )
-      when(listp(sigs)
-        foreach(s sigs
-          when(idx < 50
-            let((sName)
-              sName = or(VAB_NonEmptyStr(s) sprintf(nil "signal_%d" idx + 1))
-              idx = idx + 1
-              items = append(items list(VAB_MakeSelectionItem(sName "signal")))
-            )
-          )
-        )
-      )
-    )
-    items
   )
 )
 
 procedure(VAB_CopyVivaContext(@optional (surface "viva") (scopeOverride nil))
   ; Dedicated ViVA capture entry point so vivaBrowser / vivaCalculator never fall
   ; through to a background schematic/layout window when hiGetCurrentWindow() differs.
-  let((win appType vivaWin items wsPath designStr shortDesign buf sigs idx)
+  let((win appType vivaWin items wsPath designStr shortDesign buf sigs idx snapshot)
     win = car(errset(hiGetCurrentWindow() nil))
     appType = when(win car(errset(hiGetAppType(win) nil)))
     wsPath = or(getWorkingDir() "")
@@ -1156,7 +1104,8 @@ procedure(VAB_CopyVivaContext(@optional (surface "viva") (scopeOverride nil))
           (isCallable('awvGetCurrentWindow) car(errset(awvGetCurrentWindow() nil)))
           (t nil)
         )
-        items = if(vivaWin VAB_GetVivaSelectionSnapshot(vivaWin) '())
+        snapshot = when(vivaWin VAB_GetVivaSelectionSnapshot(vivaWin))
+        items = car(snapshot)
         designStr = or(
           when(vivaWin VAB_NonEmptyStr(car(errset(hiGetWindowName(vivaWin) nil))))
           "ViVA"
@@ -1176,7 +1125,7 @@ procedure(VAB_CopyVivaContext(@optional (surface "viva") (scopeOverride nil))
       "false"
       stringToTime(getCurrentTime())
       nil
-      list(list("viva_surface" surface))
+      append(list(list("viva_surface" surface)) cadr(snapshot))
     )
   )
 )

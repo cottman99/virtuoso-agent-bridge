@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0a5 - 2026-12-12
+
+- Separate selected ViVA traces and markers from visible plots. Preserve browser and calculator context, and bind Maestro inspection to the intended session.
+
 ## 0.6.0a4 - 2026-12-10
 
 - **Bilingual README alignment & stale benchmark removal**: Align `README.md` and `README.zh-CN.md` with `v0.6.0a4` (`save_policy`, retired programmatic `eda.rollback`, cached Finder FTS5 docs index, JLCEDA companion link), remove outdated IC25.1 benchmark numbers pending re-benchmarking, and bump `eda-bridge-runtime>=0.6.0a4,<0.7`.

@@ -1,4 +1,4 @@
-# Virtuoso Agent Bridge — Capability, Version & Boundary Matrix (`v0.6.0a4`)
+# Virtuoso Agent Bridge — Capability, Version & Boundary Matrix (`v0.6.0a5`)
 
 This document is the single source of truth for **Cadence Virtuoso / Maestro / ViVA / Spectre** capabilities, version/OS coverage, `Copy for AI` surface precision, and confirmed vendor API boundaries. It is updated as Cadence IC versions and bridge capabilities evolve.
 
@@ -32,7 +32,7 @@ This document is the single source of truth for **Cadence Virtuoso / Maestro / V
 | **Maestro — History** | **History right-click**, `EDA Agent` menu, `Ctrl+Shift+C` | Exact clicked `historySDB` point, results path, checkpoint tests/corners, `maestro_session` | ✅ Verified | ✅ Verified |
 | **Maestro — Results Table** | **Results cell right-click**, `EDA Agent` menu, `Ctrl+Shift+C` | Exact selected Results cells via `maeGetResultsViewSelectedCellsDetails`, `maestro_session` | ✅ Verified | 🟡 Partial / Degraded |
 | **Maestro — Data View Left Tree** | `EDA Agent` menu, `Ctrl+Shift+C` | Session SetupDB summary (`Tests` / `Corners` / `Vars` / `Outputs`); does not guess Qt tree highlights | 🟡 Partial / Degraded | 🟡 Partial / Degraded |
-| **ViVA (`vivaGraph` / `vivaBrowser` / `vivaCalculator`)** | **`EDA Agent` banner menu**, **`Ctrl+Shift+C`** | Selected traces (`awvGetSelectedTraceWaveforms`), X/Y markers, Results Browser signals, Calculator buffer; auto-detects surface | ✅ Verified | ✅ Verified |
+| **ViVA (`vivaGraph` / `vivaBrowser` / `vivaCalculator`)** | **`EDA Agent` banner menu**, **`Ctrl+Shift+C`** | Selected traces (`awvGetSelectedTraceWaveforms`), selected markers, separate counts for visible waves and X/Y markers, Results Browser signals, Calculator buffer; auto-detects surface | ✅ Verified | ✅ Verified |
 | **ViVA Waveform Canvas Right-Click** | — | Not available (use banner menu or `Ctrl+Shift+C`) | ⛔ Vendor Limit | ⛔ Vendor Limit |
 | **CIW (Command Interpreter Window)** | `EDA Agent` menu, `Ctrl+Shift+C` | Active session PID, `DISPLAY`, version, working directory | ✅ Verified | ✅ Verified |
 

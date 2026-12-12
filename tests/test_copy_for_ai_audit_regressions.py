@@ -1008,3 +1008,18 @@ def test_codex_review_4_disappeared_revision_target_marked_stale(tmp_path: Path)
     ciw_res = check_context_staleness(ciw_ref)
     assert ciw_res["stale"] is False
     assert ciw_res["reason"] == "target_path_unavailable"
+
+
+def test_viva_visible_items_do_not_consume_selection_slots() -> None:
+    il = _read_il()
+    graph = il.split("procedure(VAB_GetVivaSelectionSnapshot(win)", 1)[1].split(
+        "procedure(VAB_CopyVivaContext(", 1
+    )[0]
+    assert graph.index("_vivaGetSelectedMarker") < graph.index("awvGetSelectedTraceWaveforms")
+    assert "foreach(wn waveNames" not in graph
+    assert "foreach(m xMarkers" not in graph
+    assert "foreach(m yMarkers" not in graph
+    assert "_rdbGetSelectedResultsSignals" not in graph
+    assert "visible_wave_count" in graph
+    assert "items = car(snapshot)" in il
+    assert 'append(list(list("viva_surface" surface)) cadr(snapshot))' in il
