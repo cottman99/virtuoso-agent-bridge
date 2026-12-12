@@ -81,10 +81,12 @@ Prerequisites: licensed **Cadence Virtuoso** (**IC25.1** or **IC6.1.8**) on Linu
 
 1. **On the Linux Cadence server**: install `virtuoso-agent-bridge` from [PyPI](https://pypi.org/project/virtuoso-agent-bridge/) (which resolves `eda-bridge-runtime>=0.6.0a5,<0.7` automatically from PyPI) and wire the SKILL addon (`~/.virtuoso-agent/addon/`, managed `~/.cdsinit` block, and `~/cdsLibMgr.il`):
 
+Run these commands in a shell with the Cadence environment loaded. Check that `command -v virtuoso` points to the target installation.
+
 ```console
 pipx install --include-deps "virtuoso-agent-bridge==0.6.0a5"
 virtuoso-agent setup --with-libmgr
-virtuoso-agent doctor --pretty
+virtuoso-agent --pretty doctor
 ```
 
 If the project has its own `./.cdsinit`, load `~/.virtuoso-agent/addon/vab_init.il` from the site or project `.cdsinit`.

@@ -81,10 +81,12 @@ flowchart LR
 
 1. **在远程 Linux Cadence 服务器上**：从 [PyPI](https://pypi.org/project/virtuoso-agent-bridge/) 安装 `virtuoso-agent-bridge`（会自动从 PyPI 解析安装 `eda-bridge-runtime>=0.6.0a5,<0.7`），并一键部署 SKILL 插件（`~/.virtuoso-agent/addon/`、`~/.cdsinit` 受管块与 `~/cdsLibMgr.il`）：
 
+先在终端加载 Cadence 环境，用 `command -v virtuoso` 确认当前指向目标安装目录。
+
 ```console
 pipx install --include-deps "virtuoso-agent-bridge==0.6.0a5"
 virtuoso-agent setup --with-libmgr
-virtuoso-agent doctor --pretty
+virtuoso-agent --pretty doctor
 ```
 
 如果项目目录中的 `./.cdsinit` 覆盖了用户配置，请在站点或项目 `.cdsinit` 中加载 `~/.virtuoso-agent/addon/vab_init.il`。
