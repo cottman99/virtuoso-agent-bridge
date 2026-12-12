@@ -1027,6 +1027,10 @@ def test_viva_visible_items_do_not_consume_selection_slots() -> None:
         "procedure(VAB_CopyVivaContext(", 1
     )[0]
     assert graph.index("_vivaGetSelectedMarker") < graph.index("awvGetSelectedTraceWaveforms")
+    assert "_vivaGetSelectedMarker()" in graph
+    assert "_vivaGetSelectedMarker(win)" not in graph
+    assert "win == car(errset(awvGetCurrentWindow() nil))" in graph
+    assert "when(stringp(markers) markers = list(markers))" in graph
     assert "foreach(wn waveNames" not in graph
     assert "foreach(m xMarkers" not in graph
     assert "foreach(m yMarkers" not in graph
