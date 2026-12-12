@@ -1010,6 +1010,17 @@ def test_codex_review_4_disappeared_revision_target_marked_stale(tmp_path: Path)
     assert ciw_res["reason"] == "target_path_unavailable"
 
 
+def test_viva_menu_resolves_the_matching_plot_window() -> None:
+    il = _read_il()
+    resolver = il.split("procedure(VAB_VivaGraphWindow(win)", 1)[1].split(
+        "procedure(VAB_GetVivaSelectionSnapshot(win)", 1
+    )[0]
+    assert "awvGetWindowList()" in resolver
+    assert "awvGetHiWindow(w) nil)) == win" in resolver
+    assert "vivaWin = VAB_VivaGraphWindow(" in il
+    assert "unless(vivaWin" in il
+
+
 def test_viva_visible_items_do_not_consume_selection_slots() -> None:
     il = _read_il()
     graph = il.split("procedure(VAB_GetVivaSelectionSnapshot(win)", 1)[1].split(

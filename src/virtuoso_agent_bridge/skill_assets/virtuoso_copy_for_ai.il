@@ -962,6 +962,27 @@ procedure(VAB_ExtractWaveName(w)
   )
 )
 
+procedure(VAB_VivaGraphWindow(win)
+  let((wins current)
+    ; HI menus pass the frame. AWV selection APIs require its plot window.
+    ; Never substitute another graph just because it was active last.
+    current = when(isCallable('awvGetCurrentWindow)
+      car(errset(awvGetCurrentWindow() nil))
+    )
+    wins = when(isCallable('awvGetWindowList)
+      car(errset(awvGetWindowList() nil))
+    )
+    when(current wins = cons(current wins))
+    cond(
+      (!win current)
+      (isCallable('awvGetHiWindow) && wins
+        car(exists(w wins w == win || car(errset(awvGetHiWindow(w) nil)) == win))
+      )
+      (t win)
+    )
+  )
+)
+
 procedure(VAB_GetVivaSelectionSnapshot(win)
   let((items subWin waveInfo waveNames waves stripNum markers xMarkers yMarkers
        seenMarkers idx wCount)
@@ -1099,10 +1120,9 @@ procedure(VAB_CopyVivaContext(@optional (surface "viva") (scopeOverride nil))
         shortDesign = "ViVA:Browser"
       )
       (t
-        vivaWin = cond(
-          (win && VAB_IsVivaWindow(win appType) win)
-          (isCallable('awvGetCurrentWindow) car(errset(awvGetCurrentWindow() nil)))
-          (t nil)
+        vivaWin = VAB_VivaGraphWindow(when(win && VAB_IsVivaWindow(win appType) win))
+        unless(vivaWin
+          error("Copy for AI: select the target ViVA plot window first.\n")
         )
         snapshot = when(vivaWin VAB_GetVivaSelectionSnapshot(vivaWin))
         items = car(snapshot)

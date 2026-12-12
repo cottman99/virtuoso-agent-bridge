@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0a6 - 2026-12-12
+
+- Resolve the ViVA menu frame to its own waveform window before copying selected traces. Verified on IC25.1 with two visible signals and one selected trace. Correct the doctor command in both READMEs.
+
 ## 0.6.0a5 - 2026-12-12
 
 - Separate selected ViVA traces and markers from visible plots. Preserve browser and calculator context, and bind Maestro inspection to the intended session.

@@ -20,9 +20,9 @@
   <img src="docs/assets/readme/virtuoso-dsh-capsule.png" alt="DeepSeek Harness composer showing native Virtuoso and Maestro blue inline capsules with green live EDA console pill" width="820">
 </p>
 
-**Virtuoso Agent Bridge (`v0.6.0a5`)** is an open-source, zero-dependency **Protocol v2 MCP automation bridge for Cadence Virtuoso**—covering **Schematic / Symbol**, **Layout L / XL / EXL**, **Library Manager**, **ADE Explorer / Assembler (Maestro)**, **ViVA**, and **Spectre / OCEAN** on **IC25.1** and **IC6.1.8**.
+**Virtuoso Agent Bridge (`v0.6.0a6`)** is an open-source, zero-dependency **Protocol v2 MCP automation bridge for Cadence Virtuoso**—covering **Schematic / Symbol**, **Layout L / XL / EXL**, **Library Manager**, **ADE Explorer / Assembler (Maestro)**, **ViVA**, and **Spectre / OCEAN** on **IC25.1** and **IC6.1.8**.
 
-Paired with [EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime) (`>=0.6.0a5,<0.7`, Protocol v2), it connects **11 verified AI clients** (including **Codex Desktop & VS Code**, **DeepSeek Harness**, **Claude Desktop / Code**, **Gemini CLI**, **OpenCode**, and **VS Code Chat**) on **Windows, macOS, or Linux** laptops directly to your remote Linux Cadence Virtuoso sessions over passwordless SSH—while private PDKs, OpenAccess libraries, and Cadence SKILL Finder documentation stay strictly on the Linux EDA host.
+Paired with [EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime) (`>=0.6.0a6,<0.7`, Protocol v2), it connects **11 verified AI clients** (including **Codex Desktop & VS Code**, **DeepSeek Harness**, **Claude Desktop / Code**, **Gemini CLI**, **OpenCode**, and **VS Code Chat**) on **Windows, macOS, or Linux** laptops directly to your remote Linux Cadence Virtuoso sessions over passwordless SSH—while private PDKs, OpenAccess libraries, and Cadence SKILL Finder documentation stay strictly on the Linux EDA host.
 
 ---
 
@@ -79,12 +79,12 @@ Prerequisites: licensed **Cadence Virtuoso** (**IC25.1** or **IC6.1.8**) on Linu
 
 ### Option A — Remote Linux Cadence Server + Laptop AI Client (Recommended SSH Flow)
 
-1. **On the Linux Cadence server**: install `virtuoso-agent-bridge` from [PyPI](https://pypi.org/project/virtuoso-agent-bridge/) (which resolves `eda-bridge-runtime>=0.6.0a5,<0.7` automatically from PyPI) and wire the SKILL addon (`~/.virtuoso-agent/addon/`, managed `~/.cdsinit` block, and `~/cdsLibMgr.il`):
+1. **On the Linux Cadence server**: install `virtuoso-agent-bridge` from [PyPI](https://pypi.org/project/virtuoso-agent-bridge/) (which resolves `eda-bridge-runtime>=0.6.0a6,<0.7` automatically from PyPI) and wire the SKILL addon (`~/.virtuoso-agent/addon/`, managed `~/.cdsinit` block, and `~/cdsLibMgr.il`):
 
 Run these commands in a shell with the Cadence environment loaded. Check that `command -v virtuoso` points to the target installation.
 
 ```console
-pipx install --include-deps "virtuoso-agent-bridge==0.6.0a5"
+pipx install --include-deps "virtuoso-agent-bridge==0.6.0a6"
 virtuoso-agent setup --with-libmgr
 virtuoso-agent --pretty doctor
 ```
@@ -94,7 +94,7 @@ If the project has its own `./.cdsinit`, load `~/.virtuoso-agent/addon/vab_init.
 2. **On your Windows, macOS, or Linux laptop**: With non-interactive SSH access in place, create and activate a Python 3.10+ virtual environment. Install the Runtime and Virtuoso bridge into the same environment so the Runtime can bundle the SSH Worker.
 
 ```console
-python -m pip install "eda-bridge-runtime==0.6.0a5" "virtuoso-agent-bridge==0.6.0a5"
+python -m pip install "eda-bridge-runtime==0.6.0a6" "virtuoso-agent-bridge==0.6.0a6"
 eda-runtime connect --ssh user@cadence-host --display :2
 eda-runtime doctor --probe
 ```
@@ -104,7 +104,7 @@ Use the X11 display for your Virtuoso session in place of `:2`. If discovery doe
 ### Option B — Single Linux Workstation (AI Client + Virtuoso on One Machine)
 
 ```console
-pipx install --include-deps "virtuoso-agent-bridge==0.6.0a5"
+pipx install --include-deps "virtuoso-agent-bridge==0.6.0a6"
 virtuoso-agent setup --with-libmgr
 eda-runtime connect --local
 eda-runtime doctor --probe
@@ -178,9 +178,9 @@ Virtuoso Agent Bridge implements **Protocol v2** behind the 5 unified MCP tools 
 
 ### Companion EDA Agent Ecosystem (Protocol v2)
 
-- **[EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime)** (`v0.6.0a5`) — Unified Protocol v2 MCP server, `openai/mentions`, live MCP Resources, persistent `save_policy`, SSH Worker Kernel provisioner, self-healing DeepSeek Harness plugin, and `/ui` console
-- **[Virtuoso Agent Bridge](https://github.com/cottman99/virtuoso-agent-bridge)** (`v0.6.0a5`) — Cadence Virtuoso, Maestro, ViVA, Library Manager & Spectre bridge *(this repo)*
-- **[ADS Agent Bridge](https://github.com/cottman99/ads-agent-bridge)** (`v0.6.0a5`) — Keysight ADS DE, DDS & Momentum EM bridge
-- **[AnsysEM Agent Bridge](https://github.com/cottman99/ansysem-agent-bridge)** (`v0.6.0a5`) — Ansys AEDT (3D HFSS, HFSS 3D Layout, PyAEDT & PyEDB) bridge
-- **[JLCEDA Agent Bridge](https://github.com/cottman99/jlceda-agent-bridge)** (`v0.6.0a5`) — JLCEDA Pro / EasyEDA Pro (Schematic / PCB / LCSC Library) bridge
+- **[EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime)** (`v0.6.0a6`) — Unified Protocol v2 MCP server, `openai/mentions`, live MCP Resources, persistent `save_policy`, SSH Worker Kernel provisioner, self-healing DeepSeek Harness plugin, and `/ui` console
+- **[Virtuoso Agent Bridge](https://github.com/cottman99/virtuoso-agent-bridge)** (`v0.6.0a6`) — Cadence Virtuoso, Maestro, ViVA, Library Manager & Spectre bridge *(this repo)*
+- **[ADS Agent Bridge](https://github.com/cottman99/ads-agent-bridge)** (`v0.6.0a6`) — Keysight ADS DE, DDS & Momentum EM bridge
+- **[AnsysEM Agent Bridge](https://github.com/cottman99/ansysem-agent-bridge)** (`v0.6.0a6`) — Ansys AEDT (3D HFSS, HFSS 3D Layout, PyAEDT & PyEDB) bridge
+- **[JLCEDA Agent Bridge](https://github.com/cottman99/jlceda-agent-bridge)** (`v0.6.0a6`) — JLCEDA Pro / EasyEDA Pro (Schematic / PCB / LCSC Library) bridge
 - **History & Policies**: [Capability & Version Matrix](docs/CAPABILITY_MATRIX.md) · [Changelog](CHANGELOG.md) · [Third-Party Notices](THIRD_PARTY_NOTICES.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
