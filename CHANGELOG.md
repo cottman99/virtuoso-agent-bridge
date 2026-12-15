@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0a7 - 2026-12-15
+
+- Use the updated Runtime for remote Copy for AI and reconnects. Confirm the selected schematic instances or ViVA trace before sending.
+
 ## 0.6.0a6.post1 - 2026-12-13
 
 - Capture a selected IC25.1 point marker from the active waveform window. Verified with one selected marker and 51 visible traces. The shared runtime stays at 0.6.0a6.
