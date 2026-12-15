@@ -94,7 +94,7 @@ If the project has its own `./.cdsinit`, load `~/.virtuoso-agent/addon/vab_init.
 2. **On your Windows, macOS, or Linux laptop**: With non-interactive SSH access in place, create and activate a Python 3.10+ virtual environment. Install the Runtime and Virtuoso bridge into the same environment so the Runtime can bundle the SSH Worker.
 
 ```console
-python -m pip install "eda-bridge-runtime==0.6.0a7" "virtuoso-agent-bridge==0.6.0a7"
+python -m pip install "eda-bridge-runtime==0.6.0a7.post1" "virtuoso-agent-bridge==0.6.0a7"
 eda-runtime connect --ssh user@cadence-host --display :2
 eda-runtime doctor --probe
 ```
@@ -180,7 +180,7 @@ Virtuoso Agent Bridge implements **Protocol v2** behind the 5 unified MCP tools 
 
 ### Companion EDA Agent Ecosystem (Protocol v2)
 
-- **[EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime)** (`v0.6.0a7`) — Unified Protocol v2 MCP server, `openai/mentions`, live MCP Resources, persistent `save_policy`, SSH Worker Kernel provisioner, self-healing DeepSeek Harness plugin, and `/ui` console
+- **[EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime)** (`v0.6.0a7.post1`) — Unified Protocol v2 MCP server, `openai/mentions`, live MCP Resources, persistent `save_policy`, SSH Worker Kernel provisioner, self-healing DeepSeek Harness plugin, and `/ui` console
 - **[Virtuoso Agent Bridge](https://github.com/cottman99/virtuoso-agent-bridge)** (`v0.6.0a7`) — Cadence Virtuoso, Maestro, ViVA, Library Manager & Spectre bridge *(this repo)*
 - **[ADS Agent Bridge](https://github.com/cottman99/ads-agent-bridge)** (`v0.6.0a7`) — Keysight ADS DE, DDS & Momentum EM bridge
 - **[AnsysEM Agent Bridge](https://github.com/cottman99/ansysem-agent-bridge)** (`v0.6.0a7`) — Ansys AEDT (3D HFSS, HFSS 3D Layout, PyAEDT & PyEDB) bridge
