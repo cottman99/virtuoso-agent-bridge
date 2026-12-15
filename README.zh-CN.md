@@ -94,7 +94,7 @@ virtuoso-agent --pretty doctor
 2. **在本地 Windows / macOS / Linux 笔记本上**：有免交互 SSH 权限后，在笔记本上创建并激活一个 Python 3.10+ 虚拟环境，把 Runtime 和 Virtuoso Bridge 装在同一个环境中。Runtime 会从这个环境打包 SSH Worker。
 
 ```console
-python -m pip install "eda-bridge-runtime==0.6.0a7" "virtuoso-agent-bridge==0.6.0a7"
+python -m pip install "eda-bridge-runtime==0.6.0a7.post1" "virtuoso-agent-bridge==0.6.0a7"
 eda-runtime connect --ssh user@cadence-host --display :2
 eda-runtime doctor --probe
 ```
@@ -180,7 +180,7 @@ Virtuoso Agent Bridge 在 5 个统一 MCP 工具（`eda.context`、`eda.docs`、
 
 ### 配套 EDA Agent 生态（Protocol v2）
 
-- **[EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime)**（`v0.6.0a7`）— 统一 Protocol v2 MCP 服务端、`openai/mentions`、实时 MCP Resources、持久化 `save_policy`、SSH Worker Kernel 自动部署、自愈监护版 DeepSeek Harness 插件与 `/ui` 控制台
+- **[EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime)**（`v0.6.0a7.post1`）— 统一 Protocol v2 MCP 服务端、`openai/mentions`、实时 MCP Resources、持久化 `save_policy`、SSH Worker Kernel 自动部署、自愈监护版 DeepSeek Harness 插件与 `/ui` 控制台
 - **[Virtuoso Agent Bridge](https://github.com/cottman99/virtuoso-agent-bridge)**（`v0.6.0a7`）— Cadence Virtuoso、Maestro、ViVA、Library Manager 与 Spectre 桥接（本仓库）
 - **[ADS Agent Bridge](https://github.com/cottman99/ads-agent-bridge)**（`v0.6.0a7`）— Keysight ADS DE、DDS 与 Momentum EM 桥接
 - **[AnsysEM Agent Bridge](https://github.com/cottman99/ansysem-agent-bridge)**（`v0.6.0a7`）— Ansys AEDT（3D HFSS、HFSS 3D Layout、PyAEDT 与 PyEDB）桥接
