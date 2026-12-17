@@ -20,9 +20,9 @@
   <img src="docs/assets/readme/virtuoso-dsh-capsule.png" alt="DeepSeek Harness 输入框中同时展示 Virtuoso 原理图与 Maestro 仿真历史蓝色行内胶囊及绿色 EDA 控制台徽章" width="820">
 </p>
 
-**Virtuoso Agent Bridge（`v0.6.0a7`）** 是开源、零第三方依赖的 **Cadence Virtuoso Protocol v2 MCP 自动化桥接层**，完整覆盖 **IC25.1** 与 **IC6.1.8** 下的 **Schematic / Symbol**、**Layout L / XL / EXL**、**Library Manager**、**ADE Explorer / Assembler（Maestro）**、**ViVA** 以及 **Spectre / OCEAN**。
+**Virtuoso Agent Bridge（`v0.6.0a8`）** 是开源、零第三方依赖的 **Cadence Virtuoso Protocol v2 MCP 自动化桥接层**，完整覆盖 **IC25.1** 与 **IC6.1.8** 下的 **Schematic / Symbol**、**Layout L / XL / EXL**、**Library Manager**、**ADE Explorer / Assembler（Maestro）**、**ViVA** 以及 **Spectre / OCEAN**。
 
-搭配 [EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime)（`>=0.6.0a7,<0.7`，Protocol v2），可将 **Windows、macOS 或 Linux** 笔记本上的 **11 款实机核验 AI 客户端**（涵盖 **Codex Desktop & VS Code**、**DeepSeek Harness**、**Claude Desktop / Code**、**Gemini CLI**、**OpenCode**、**VS Code Chat** 等）经免密 SSH 直连远程 Linux 服务器上已打开的 Virtuoso 会话——私有 PDK、OpenAccess 工程库与 Cadence SKILL Finder 官方文档始终留在 Linux 宿主机本地。
+搭配 [EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime)（`>=0.6.0a8,<0.7`，Protocol v2），可将 **Windows、macOS 或 Linux** 笔记本上的 **11 款实机核验 AI 客户端**（涵盖 **Codex Desktop & VS Code**、**DeepSeek Harness**、**Claude Desktop / Code**、**Gemini CLI**、**OpenCode**、**VS Code Chat** 等）经免密 SSH 直连远程 Linux 服务器上已打开的 Virtuoso 会话——私有 PDK、OpenAccess 工程库与 Cadence SKILL Finder 官方文档始终留在 Linux 宿主机本地。
 
 ---
 
@@ -79,12 +79,12 @@ flowchart LR
 
 ### 方案 A — 远程 Linux Cadence 服务器 + 本地笔记本 AI 客户端（推荐 SSH 模式）
 
-1. **在远程 Linux Cadence 服务器上**：从 [PyPI](https://pypi.org/project/virtuoso-agent-bridge/) 安装 `virtuoso-agent-bridge`（会自动从 PyPI 解析安装 `eda-bridge-runtime>=0.6.0a7,<0.7`），并一键部署 SKILL 插件（`~/.virtuoso-agent/addon/`、`~/.cdsinit` 受管块与 `~/cdsLibMgr.il`）：
+1. **在远程 Linux Cadence 服务器上**：从 [PyPI](https://pypi.org/project/virtuoso-agent-bridge/) 安装 `virtuoso-agent-bridge`（会自动从 PyPI 解析安装 `eda-bridge-runtime>=0.6.0a8,<0.7`），并一键部署 SKILL 插件（`~/.virtuoso-agent/addon/`、`~/.cdsinit` 受管块与 `~/cdsLibMgr.il`）：
 
 先在终端加载 Cadence 环境，用 `command -v virtuoso` 确认当前指向目标安装目录。
 
 ```console
-pipx install --include-deps "virtuoso-agent-bridge==0.6.0a7"
+pipx install --include-deps "virtuoso-agent-bridge==0.6.0a8"
 virtuoso-agent setup --with-libmgr
 virtuoso-agent --pretty doctor
 ```
@@ -94,7 +94,7 @@ virtuoso-agent --pretty doctor
 2. **在本地 Windows / macOS / Linux 笔记本上**：有免交互 SSH 权限后，在笔记本上创建并激活一个 Python 3.10+ 虚拟环境，把 Runtime 和 Virtuoso Bridge 装在同一个环境中。Runtime 会从这个环境打包 SSH Worker。
 
 ```console
-python -m pip install "eda-bridge-runtime==0.6.0a7.post1" "virtuoso-agent-bridge==0.6.0a7"
+python -m pip install "eda-bridge-runtime==0.6.0a8" "virtuoso-agent-bridge==0.6.0a8"
 eda-runtime connect --ssh user@cadence-host --display :2
 eda-runtime doctor --probe
 ```
@@ -106,7 +106,7 @@ eda-runtime doctor --probe
 ### 方案 B — 单台 Linux 工作站（AI 客户端与 Virtuoso 同机）
 
 ```console
-pipx install --include-deps "virtuoso-agent-bridge==0.6.0a7"
+pipx install --include-deps "virtuoso-agent-bridge==0.6.0a8"
 virtuoso-agent setup --with-libmgr
 eda-runtime connect --local
 eda-runtime doctor --probe
@@ -180,9 +180,9 @@ Virtuoso Agent Bridge 在 5 个统一 MCP 工具（`eda.context`、`eda.docs`、
 
 ### 配套 EDA Agent 生态（Protocol v2）
 
-- **[EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime)**（`v0.6.0a7.post1`）— 统一 Protocol v2 MCP 服务端、`openai/mentions`、实时 MCP Resources、持久化 `save_policy`、SSH Worker Kernel 自动部署、自愈监护版 DeepSeek Harness 插件与 `/ui` 控制台
-- **[Virtuoso Agent Bridge](https://github.com/cottman99/virtuoso-agent-bridge)**（`v0.6.0a7`）— Cadence Virtuoso、Maestro、ViVA、Library Manager 与 Spectre 桥接（本仓库）
-- **[ADS Agent Bridge](https://github.com/cottman99/ads-agent-bridge)**（`v0.6.0a7`）— Keysight ADS DE、DDS 与 Momentum EM 桥接
-- **[AnsysEM Agent Bridge](https://github.com/cottman99/ansysem-agent-bridge)**（`v0.6.0a7`）— Ansys AEDT（3D HFSS、HFSS 3D Layout、PyAEDT 与 PyEDB）桥接
-- **[JLCEDA Agent Bridge](https://github.com/cottman99/jlceda-agent-bridge)**（`v0.6.0a7.post1`）— 嘉立创 EDA 专业版（原理图 / PCB / 立创库）桥接
+- **[EDA Bridge Runtime](https://github.com/cottman99/eda-bridge-runtime)**（`v0.6.0a8`）— 统一 Protocol v2 MCP 服务端、`openai/mentions`、实时 MCP Resources、持久化 `save_policy`、SSH Worker Kernel 自动部署、自愈监护版 DeepSeek Harness 插件与 `/ui` 控制台
+- **[Virtuoso Agent Bridge](https://github.com/cottman99/virtuoso-agent-bridge)**（`v0.6.0a8`）— Cadence Virtuoso、Maestro、ViVA、Library Manager 与 Spectre 桥接（本仓库）
+- **[ADS Agent Bridge](https://github.com/cottman99/ads-agent-bridge)**（`v0.6.0a8`）— Keysight ADS DE、DDS 与 Momentum EM 桥接
+- **[AnsysEM Agent Bridge](https://github.com/cottman99/ansysem-agent-bridge)**（`v0.6.0a8`）— Ansys AEDT（3D HFSS、HFSS 3D Layout、PyAEDT 与 PyEDB）桥接
+- **[JLCEDA Agent Bridge](https://github.com/cottman99/jlceda-agent-bridge)**（`v0.6.0a8`）— 嘉立创 EDA 专业版（原理图 / PCB / 立创库）桥接
 - **文档与治理**：[能力与版本边界矩阵](docs/CAPABILITY_MATRIX.md) · [更新日志](CHANGELOG.md) · [第三方声明](THIRD_PARTY_NOTICES.md) · [安全策略](SECURITY.md) · [贡献指南](CONTRIBUTING.md)

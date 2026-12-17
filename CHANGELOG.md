@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0a8 - 2026-12-17
+
+- Combine schematic instances and ViVA traces in one question. Install the matching 0.6.0a8 Runtime on the controller and use the updated JLCEDA companion guide.
+
 ## 0.6.0a7 - 2026-12-15
 
 - Use the updated Runtime for remote Copy for AI and reconnects. Confirm the selected schematic instances or ViVA trace before sending.
